@@ -87,7 +87,7 @@ function track(ctl, p) { if (ctl) { ctl.procs.add(p); p.on('close', () => ctl.pr
 function run(args, { ctl, onProgress, cwd, exe, okCodes = [0], binary = false, maxBytes = 0 } = {}) {
   return new Promise((resolve, reject) => {
     if (ctl && ctl.cancelled) return reject(new EngineError('cancelled'));
-    const p = track(ctl, spawn(exe || bin(), args, { windowsHide: true, cwd, stdio: ['ignore', 'pipe', 'pipe'] }));
+    const p = track(ctl, (exe ? (a, o) => spawn(exe, a, o) : start)(args, { windowsHide: true, cwd, stdio: ['ignore', 'pipe', 'pipe'] }));
     const out = []; let outLen = 0; let err = ''; let tooBig = false;
     const prog = makeProgress(onProgress);
     p.stdout.on('data', (d) => {
@@ -114,8 +114,8 @@ function run(args, { ctl, onProgress, cwd, exe, okCodes = [0], binary = false, m
 function pipe(argsA, argsB, { ctl, onProgress } = {}) {
   return new Promise((resolve, reject) => {
     if (ctl && ctl.cancelled) return reject(new EngineError('cancelled'));
-    const a = track(ctl, spawn(bin(), argsA, { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] }));
-    const b = track(ctl, spawn(bin(), argsB, { windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] }));
+    const a = track(ctl, start(argsA, { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] }));
+    const b = track(ctl, start(argsB, { windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] }));
     let errA = '', errB = '', codeA = null, codeB = null; const out = [];
     const prog = makeProgress(onProgress);
     a.stdout.pipe(b.stdin); b.stdin.on('error', () => {}); a.stdout.on('error', () => {});
@@ -209,7 +209,10 @@ function parseSlt(text) {
 }
 
 const asciiPw = (s) => /^[\x20-\x7e]+$/.test(s);
-const pw = (password) => (password ? ['-p' + password] : []);
+// 7-Zip يقسّم سطر الأوامر بطريقته: علامة الاقتباس تنحذف دائماً، فما يصير تكون داخل كلمة السر
+const pw = (password) => { if (!password) return []; if (password.includes('"')) throw new EngineError('quotePassword'); return ['-p' + password]; };
+// على ويندوز نبني السطر بنفس قواعد 7-Zip (اقتباس بدون هروب)، حتى كلمة سر مثل «a b\\» توصل مضبوطة
+const start = (args, opts) => (IS_WIN ? spawn(bin(), args.map((a) => `"${a}"`), { ...opts, windowsVerbatimArguments: true, argv0: `"${bin()}"` }) : spawn(bin(), args, opts));
 const cpArg = (cp) => (cp ? ['-mcp=' + cp] : []);
 const STREAM_TYPES = /^(gzip|bzip2|xz|zstd|lzma|Z)$/i;
 
@@ -383,6 +386,7 @@ async function create(out, sources, o = {}) {
   out = path.resolve(out); sources = sources.map((x) => path.resolve(x)); // مسار كامل دائماً: الأسماء اللي تبدي بـ - أو @ ما تنحسب أوامر
   if (!sources.length) throw new EngineError('noFiles');
   for (const s of sources) if (!(await exists(s))) throw new EngineError('notFound', s);
+  if (o.password && o.password.includes('"')) throw new EngineError('quotePassword');
   // صيغة ZIP نفسها ما تقبل كلمة سر بغير الحروف الإنكليزية
   if (o.password && f.t === 'zip' && !asciiPw(o.password)) throw new EngineError('zipPassword');
   const level = LEVELS[o.level] ?? 5;

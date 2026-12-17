@@ -47,7 +47,8 @@ test('بارتات: تجزئة وفتح من أي بارت وبارت ناقص',
 
 test('كلمة السر (عربي) وإخفاء الأسماء', async () => {
   for (const format of ['zip', '7z']) {
-    const d = dir(); const out = path.join(d, 's' + E.FORMATS[format].ext); const secret = format === '7z' ? 'سر 12 "3' : 'pa ss"1%2';
+    const d = dir(); const out = path.join(d, 's' + E.FORMATS[format].ext); const secret = format === '7z' ? 'سر 12 %3\\' : 'pa ss1%2\\';
+    await assert.rejects(E.create(out, [SRC], { format, password: 'a"b' }), code('quotePassword'));
     if (format === 'zip') await assert.rejects(E.create(out, [SRC], { format, password: 'سر' }), code('zipPassword'));
     await E.create(out, [SRC], { format, password: secret, encryptNames: format === '7z' });
     if (format === '7z') await assert.rejects(E.list(out), code('password'));

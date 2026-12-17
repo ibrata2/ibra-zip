@@ -41,7 +41,7 @@ async function compressDialog(sources, preset = {}) {
     buttons: [{ label: t('cancel'), value: null }, { label: t('startPack'), primary: true, on: async (c) => {
       const el = c.el, name = $('#nm', el).value.trim(), dir = $('#dir', el).value.trim(); const hasPw = !$('#pwBox', el).hidden; const password = hasPw ? $('#pw1', el).value : '';
       if (!name || /[\\/:*?"<>|]/.test(name)) return c.err(t('badName')); if (!dir) return c.err(t('ENOENT'));
-      if (hasPw && password !== $('#pw2', el).value) return c.err(t('passDiff')); if (password && fm === 'zip' && !/^[\x20-\x7e]+$/.test(password)) return c.err(t('zipPassword'));
+      if (hasPw && password !== $('#pw2', el).value) return c.err(t('passDiff')); if (password.includes('"')) return c.err(t('quotePassword')); if (password && fm === 'zip' && !/^[\x20-\x7e]+$/.test(password)) return c.err(t('zipPassword'));
       const volume = $('#volBox', el).hidden ? 0 : volBytes(el); if ($('#vol', el).value === 'c' && !$('#volBox', el).hidden && volume < 65536) return c.err(t('badSize'));
       return { name, dir, each: $('#each', el) && $('#each', el).checked, test: $('#tst', el).checked, trash: $('#trh', el).checked, opts: { format: fm, level: $('#lv', el).value, volume, password, encryptNames: $('#enc', el).checked && fm !== 'zip', exclude: $('#exc', el).value.split(/[;,،]/).map((x) => x.trim()).filter(Boolean), threads: +$('#thr', el).value || 0 } };
     } }],
