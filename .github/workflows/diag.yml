@@ -1,0 +1,22 @@
+name: Real apps test
+on:
+  push:
+    branches: [diag]
+jobs:
+  t:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --no-audit --no-fund
+      - run: npm run stub
+      - run: |
+          curl.exe -sLo human.exe https://github.com/ibrata2/ibra-humanvsAI/releases/download/v2.0.0/IBRA-HUMAN-Setup-2.0.0.exe
+          curl.exe -sLo zip.exe https://github.com/ibrata2/ibra-zip/releases/download/v1.2.0/IBRA-ZIP-Setup-1.2.0.exe
+          node scripts/win-real.js "$PWD\human.exe" "$PWD\zip.exe"
