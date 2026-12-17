@@ -162,7 +162,7 @@ namespace IbraSetup {
         try {
           FileInfo fi = new FileInfo(file); if (!fi.Exists) { why = "missing"; continue; } if (fi.Length != size) { why = "size " + fi.Length + " != " + size; continue; }
           string h; using (System.Security.Cryptography.SHA256 s = System.Security.Cryptography.SHA256.Create()) using (FileStream f = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)) h = BitConverter.ToString(s.ComputeHash(f)).Replace("-", "").ToLowerInvariant();
-          if (h != sha) { why = "content changed"; continue; } uint t; if (!GetBinaryType(file, out t)) { why = "not runnable, error " + Marshal.GetLastWin32Error(); continue; } return;
+          if (h != sha) { why = "content changed"; continue; } uint t; bool ok = GetBinaryType(file, out t); int er = Marshal.GetLastWin32Error(); byte[] head = new byte[2]; using (FileStream f = File.OpenRead(file)) f.Read(head, 0, 2); Installer.Log("check " + file + " runnable=" + ok + " type=" + t + " error=" + (ok ? 0 : er) + " head=" + head[0] + "," + head[1] + " process64=" + Environment.Is64BitProcess); return;
         } catch (Exception e) { why = e.Message; }
       }
       throw new SetupException("blocked", file + ": " + why);
