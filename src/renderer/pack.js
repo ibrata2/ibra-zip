@@ -15,7 +15,7 @@ function packRows() {
 }
 function packCount() { const n = $('#pkn'); if (n) n.textContent = PK.sel.size ? t('packSel', PK.sel.size) : ''; const b = $('[data-pk=next]'); if (b) b.disabled = !PK.sel.size; }
 async function packNext() {
-  const out = []; for (const id of PK.sel) { const a = PK.list.find((p) => p.id === id); const r = await job('analyze', { id }, { title: a.name }); if (!r.ok) { if (r.code === 'cancelled') return; await showError(r, a.name); continue; } out.push(r.value); } if (!out.length) return;
+  const out = []; for (const id of PK.sel) { const a = PK.list.find((p) => p.id === id); const r = await job('analyze', { id, batch: [...PK.sel] }, { title: a.name }); if (!r.ok) { if (r.code === 'cancelled') return; await showError(r, a.name); continue; } out.push(r.value); } if (!out.length) return;
   PK.plans = out; PK.choice = Object.fromEntries(out.map((p) => [p.id, new Set(p.items.filter((i) => i.on).map((i) => i.id))])); packReview();
 }
 const PKG = [['files', ['dir']], ['reg', ['reg']], ['svc', ['svc']], ['link', ['link']], ['data', ['data']], ['run', ['run']], ['user', ['user']]];

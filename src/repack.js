@@ -7,7 +7,7 @@ const fsp = require('fs/promises');
 const os = require('os');
 const zlib = require('zlib');
 const crypto = require('crypto');
-const { execFile, spawn } = require('child_process');
+const { execFile } = require('child_process');
 const E = require('./engine');
 
 const W = path.win32;
@@ -27,31 +27,7 @@ function tokenizer(dir, roots = envRoots()) {
   return (s) => { if (typeof s !== 'string' || !s.includes('\\')) return s; for (const [k, r] of res) s = s.replace(r, `<<IBRA:${k}>>`); return s; };
 }
 
-// ───── قراءة ملف ‎.reg المصدّر من الويندوز ─────
-function parseReg(text) {
-  const keys = []; let cur = null; let i = text.indexOf('['); if (i < 0) return keys; const n = text.length;
-  const str = () => { let s = ''; i++; while (i < n && text[i] !== '"') { if (text[i] === '\\') i++; s += text[i++]; } i++; return s; };
-  while (i < n) {
-    const c = text[i];
-    if (c === '[') { const e = text.indexOf(']\r\n', i) >= 0 ? text.indexOf(']\r\n', i) : text.indexOf(']', i); cur = { k: text.slice(i + 1, e), v: [] }; if (cur.k[0] !== '-') keys.push(cur); i = e + 1; continue; }
-    if ((c === '"' || c === '@') && cur) {
-      let name = ''; if (c === '"') name = str(); else i++; if (text[i] !== '=') continue; i++;
-      if (text[i] === '"') { cur.v.push({ n: name, t: 'sz', d: str() }); continue; }
-      let raw = ''; for (;;) { let e = text.indexOf('\n', i); if (e < 0) e = n; const line = text.slice(i, e).trim(); i = e + 1; if (line.endsWith('\\')) raw += line.slice(0, -1); else { raw += line; break; } }
-      const m = /^(dword|hex(?:\(([0-9a-f]+)\))?):(.*)$/is.exec(raw); if (!m) continue;
-      if (m[1].toLowerCase() === 'dword') { cur.v.push({ n: name, t: 'dword', d: parseInt(m[3], 16) }); continue; }
-      const buf = Buffer.from(m[3].replace(/[^0-9a-f]/gi, ''), 'hex'); const ty = parseInt(m[2] || '3', 16); const u = () => buf.toString('utf16le');
-      if (ty === 1 || ty === 2) cur.v.push({ n: name, t: ty === 1 ? 'sz' : 'expand', d: u().replace(/\0+$/, '') });
-      else if (ty === 7) cur.v.push({ n: name, t: 'multi', d: u().replace(/\0+$/, '').split('\0') });
-      else if (ty === 4 && buf.length === 4) cur.v.push({ n: name, t: 'dword', d: buf.readUInt32LE() });
-      else if (ty === 11 && buf.length === 8) cur.v.push({ n: name, t: 'qword', d: String(buf.readBigUInt64LE()) });
-      else cur.v.push({ n: name, t: ty === 0 ? 'none' : 'bin', d: buf.toString('hex') });
-      continue;
-    }
-    i++;
-  }
-  return keys;
-}
+// ───── الرجستري ─────
 const shortHive = (k) => k.replace(/^HKEY_LOCAL_MACHINE/i, 'HKLM').replace(/^HKEY_CURRENT_USER/i, 'HKCU');
 const tokenKeys = (keys, tok) => keys.map((k) => ({ k: tok(shortHive(k.k)), v: k.v.map((v) => ({ n: tok(v.n), t: v.t, d: Array.isArray(v.d) ? v.d.map(tok) : tok(v.d) })) }));
 
@@ -75,13 +51,6 @@ function unitOf(key, terms) {
   if (r[0]) return { ...take(at + 1), kind: 'app' };
   return terms.pubs.has(n) ? { ...take(at), kind: 'app' } : null;
 }
-// نتيجة reg query ‎/s /f: أسطر المفاتيح تبدي بـ HKEY، والقيم بأربع فراغات
-function parseHits(out) {
-  const hits = []; let key = null;
-  for (const l of out.split(/\r?\n/)) { if (/^HKEY_/.test(l)) key = l.trim(); else if (key) { const m = /^ {4}(.*?) {4}(REG_\w+) {4}(.*)$/.exec(l); if (m) hits.push({ key, name: m[1], type: m[2], data: m[3] }); } }
-  return hits;
-}
-
 // ───── أسماء للمطابقة ─────
 const cleanName = (s) => String(s || '').replace(/\(.*?\)|\[.*?\]/g, ' ').replace(/\b(v(ersion)?\s*)?\d+([._]\d+)+[\w-]*/gi, ' ').replace(/\b(x64|x86|64-bit|32-bit|amd64|win64|win32)\b/gi, ' ').replace(/\s+/g, ' ').replace(/\s+[-–—|:]\s*$/, '').trim();
 const cleanPub = (s) => String(s || '').replace(/,?\s*\b(inc|ltd|llc|gmbh|corp|corporation|co|company|limited|software|technologies|s\.?a\.?|b\.?v\.?|ag)\b\.?/gi, ' ').replace(/\s+/g, ' ').trim();
@@ -151,7 +120,7 @@ async function mainExe(dir, hints) {
 // ───── قائمة البرامج المنصّبة ─────
 let sysCache = null;
 async function listPrograms() {
-  sysCache = null; const raw = arr(await ps(PS_LIST)); const out = new Map();
+  sysCache = null; hitCache = new Map(); const raw = arr(await ps(PS_LIST)); const out = new Map();
   for (const p of raw) {
     let dir = ''; for (const c of [p.location, W.dirname(exeOf(p.icon) || ''), /msiexec/i.test(p.uninstall) ? '' : W.dirname(exeOf(p.uninstall) || '')]) { const d = String(c || '').trim().replace(/^"|"$/g, '').replace(/\\+$/, ''); if (d && d !== '.' && !badDir(d) && fs.existsSync(d)) { dir = d; break; } }
     const id = crypto.createHash('md5').update(p.key + p.name).digest('hex').slice(0, 12); const prev = dir && [...out.values()].find((x) => low(x.dir) === low(dir)); if (prev) { if (p.name.length < prev.name.length) prev.name = p.name; continue; }
@@ -166,20 +135,16 @@ async function fromExe(exe, programs = []) {
   return { id: crypto.createHash('md5').update(low(exe)).digest('hex').slice(0, 12), name: W.basename(exe).replace(/\.exe$/i, ''), version: '', publisher: '', dir, exe, ok: true, manual: true };
 }
 
-function reg(args, { ctl, timeout = 240000 } = {}) {
-  return new Promise((res, rej) => {
-    const p = spawn('reg.exe', args, { windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] }); const out = []; let late = false; if (ctl) ctl.procs.add(p); const t = setTimeout(() => { late = true; p.kill(); }, timeout);
-    p.stdout.on('data', (d) => out.push(d)); p.on('error', rej); p.on('close', (code) => { clearTimeout(t); if (ctl) { ctl.procs.delete(p); if (ctl.cancelled) return rej(new E.EngineError('cancelled')); } res({ code, late, out: Buffer.concat(out).toString('utf8') }); });
-  });
+// regscan.exe: قارئ صغير خاص بالبرنامج (stub/RegScan.cs)، لأن reg.exe يخرب الأسماء العربية
+async function scan(op, list, ctl) {
+  if (!list.length) return op === 'search' ? [] : {}; const f = E.tmpFile('.json'); await fsp.writeFile(f, JSON.stringify(list), 'utf8');
+  try { const r = await E.run([op, f], { exe: path.join(E.engineDir(), 'regscan.exe'), ctl }); return JSON.parse(r.stdout); } finally { await fsp.rm(f, { force: true }).catch(() => {}); }
 }
-async function exportKey(key, ctl) {
-  const f = E.tmpFile('.reg');
-  try { const r = await reg(['export', key, f, '/y', '/reg:64'], { ctl }); if (r.code !== 0) return []; return parseReg((await fsp.readFile(f)).toString('utf16le')); } finally { await fsp.rm(f, { force: true }).catch(() => {}); }
-}
-const subkeys = async (key, ctl) => { const r = await reg(['query', key, '/reg:64'], { ctl, timeout: 30000 }); const full = shortHive(key).toLowerCase(); return r.out.split(/\r?\n/).filter((l) => /^HKEY_/.test(l)).map((l) => shortHive(l.trim())).filter((l) => l.toLowerCase().startsWith(full + '\\')).map((l) => l.slice(full.length + 1)); };
+const subkeys = async (key, ctl) => (await scan('subkeys', [key], ctl))[key];
+let hitCache = new Map(); // مجلد → نتائج البحث (مرور واحد لكل البرامج المحددة)
 
 // ───── فحص برنامج واحد: كلشي تابع إله ─────
-async function analyze(a, { ctl, onProgress, all = [] } = {}) {
+async function analyze(a, { ctl, onProgress, all = [], batch = [a] } = {}) {
   const step = (pct, f) => onProgress && onProgress({ pct, file: f }); const warnings = []; const terms = termsOf(a); const tok = tokenizer(a.dir); const items = [];
   if (badDir(a.dir)) throw new E.EngineError('badProgDir', a.dir);
   step(2, a.dir); const m = await E.measure([a.dir], ctl); items.push({ id: 'dir', kind: 'dir', label: a.dir, size: m.size, files: m.files, on: true, lock: true });
@@ -194,21 +159,19 @@ async function analyze(a, { ctl, onProgress, all = [] } = {}) {
   // الرجستري: بالاسم أولاً، وبعدها بحث كامل عن مسار البرنامج
   step(12, 'Registry'); const units = new Map(); const addUnit = (u) => { if (!u || !u.key) return; const k = u.key.toLowerCase() + (u.valueOnly ? '|' + u.name : ''); if (![...units.keys()].some((x) => k.startsWith(x + '\\'))) { for (const x of [...units.keys()]) if (x.startsWith(k + '\\')) units.delete(x); units.set(k, u); } };
   for (const base of ['HKLM\\SOFTWARE', 'HKLM\\SOFTWARE\\WOW6432Node', 'HKCU\\Software']) for (const n of await subkeys(base, ctl)) { const k = norm(n); if (VENDOR_DENY.has(n.toLowerCase()) && !terms.names.has(k)) { if (!terms.pubs.has(k) || n.toLowerCase() === 'microsoft') continue; } if (terms.names.has(k) && n.toLowerCase() !== 'microsoft' && n.toLowerCase() !== 'classes') addUnit({ key: base + '\\' + n, kind: 'app' }); else if (terms.pubs.has(k)) for (const c of await subkeys(base + '\\' + n, ctl)) if (terms.names.has(norm(c))) addUnit({ key: `${base}\\${n}\\${c}`, kind: 'app' }); }
-  for (const [i, hive] of ['HKLM\\SOFTWARE', 'HKCU\\Software'].entries()) {
-    step(20 + i * 40, hive); const r = await reg(['query', hive, '/s', '/f', a.dir, '/d', '/reg:64'], { ctl }); if (r.late) warnings.push({ code: 'regSlow' });
-    for (const h of parseHits(r.out)) { if (!tok(h.data).includes('<<IBRA:DIR>>')) continue; const u = unitOf(h.key, terms); if (u) addUnit(u.valueOnly ? { ...u, name: h.name } : u); }
-  }
+  step(25, 'Registry'); if (!hitCache.has(low(a.dir))) { const dirs = [...new Set([a.dir, ...batch.map((x) => x.dir)].filter(Boolean))]; const hits = await scan('search', dirs, ctl); dirs.forEach((d, i) => hitCache.set(low(d), hits.filter((h) => h.i === i))); }
+  for (const h of hitCache.get(low(a.dir))) { if (!tok(h.data).includes('<<IBRA:DIR>>')) continue; const u = unitOf(h.key, terms); if (u) addUnit(u.valueOnly ? { ...u, name: h.name } : u); }
   // التسجيل بقائمة «البرامج الافتراضية»
   const appKeys = [...units.values()].filter((u) => u.kind === 'app').map((u) => u.key.replace(/^HK(LM|CU)\\/i, '').toLowerCase());
-  for (const h of ['HKLM\\SOFTWARE\\RegisteredApplications', 'HKCU\\Software\\RegisteredApplications']) for (const x of parseHits((await reg(['query', h, '/reg:64'], { ctl, timeout: 20000 })).out)) if (appKeys.some((k) => x.data.toLowerCase().startsWith(k))) addUnit({ key: h, kind: 'app', valueOnly: true, name: x.name });
-  step(82, 'Registry'); let rn = 0; const data = {}; const full = new Map();
+  for (const h of ['HKLM\\SOFTWARE\\RegisteredApplications', 'HKCU\\Software\\RegisteredApplications']) { const k0 = (await scan('export', [h], ctl))[h][0]; for (const x of (k0 ? k0.v : [])) if (typeof x.d === 'string' && appKeys.some((k) => x.d.toLowerCase().startsWith(k))) addUnit({ key: h, kind: 'app', valueOnly: true, name: x.n }); }
+  step(82, 'Registry'); let rn = 0; const data = {}; const full = await scan('export', [...new Set([...units.values()].map((u) => u.key))], ctl);
   for (const u of units.values()) {
-    let keys; if (u.valueOnly) { if (!full.has(u.key)) full.set(u.key, await exportKey(u.key, ctl)); const k0 = full.get(u.key)[0]; keys = k0 ? [{ k: k0.k, v: k0.v.filter((v) => v.n === u.name) }] : []; } else keys = await exportKey(u.key, ctl);
+    let keys; if (u.valueOnly) { const k0 = full[u.key][0]; keys = k0 ? [{ k: k0.k, v: k0.v.filter((v) => v.n === u.name) }] : []; } else keys = full[u.key];
     if (!keys.length || !keys.some((k) => k.v.length)) continue; const id = 'r' + rn++; data[id] = tokenKeys(keys, tok); items.push({ id, kind: u.kind === 'run' ? 'run' : 'reg', label: shortHive(u.key) + (u.valueOnly ? '  →  ' + u.name : ''), count: keys.reduce((s, k) => s + k.v.length, 0), on: u.kind !== 'run', cls: u.kind === 'class' });
   }
   // خدمات واختصارات ودرايفرات
   step(90, 'Services'); if (!sysCache) sysCache = (await ps(PS_SYS)) || { links: [], services: [], drivers: [] };
-  for (const s of arr(sysCache.services)) { const bin = exeOf(s.path) || s.path; if (!under(bin, a.dir)) continue; const okUser = /^(localsystem|nt authority\\(localservice|networkservice|local service|network service))$/i.test(s.user || 'LocalSystem'); if (!okUser) { warnings.push({ code: 'svcUser', detail: s.display }); continue; } const id = 's' + items.length; data[id] = { name: s.name, display: s.display, path: tok(s.path), start: { Auto: 2, Manual: 3, Disabled: 4 }[s.start] || 3, user: /localsystem/i.test(s.user || 'LocalSystem') ? '' : s.user }; items.push({ id, kind: 'svc', label: s.display || s.name, on: true }); const par = await exportKey(`HKLM\\SYSTEM\\CurrentControlSet\\Services\\${s.name}\\Parameters`, ctl); if (par.length) data[id].params = tokenKeys(par, tok); }
+  for (const s of arr(sysCache.services)) { const bin = exeOf(s.path) || s.path; if (!under(bin, a.dir)) continue; const okUser = /^(localsystem|nt authority\\(localservice|networkservice|local service|network service))$/i.test(s.user || 'LocalSystem'); if (!okUser) { warnings.push({ code: 'svcUser', detail: s.display }); continue; } const id = 's' + items.length; data[id] = { name: s.name, display: s.display, path: tok(s.path), start: { Auto: 2, Manual: 3, Disabled: 4 }[s.start] || 3, user: /localsystem/i.test(s.user || 'LocalSystem') ? '' : s.user }; items.push({ id, kind: 'svc', label: s.display || s.name, on: true }); const pk = `HKLM\\SYSTEM\\CurrentControlSet\\Services\\${s.name}\\Parameters`; const par = (await scan('export', [pk], ctl))[pk]; if (par.length) data[id].params = tokenKeys(par, tok); }
   const drivers = arr(sysCache.drivers).filter((d) => under(d.path.replace(/^\\\?\?\\/, ''), a.dir)); if (drivers.length) warnings.push({ code: 'driver', detail: drivers.map((d) => d.name).join(', ') });
   const seen = new Set(); const hints = [a.exe];
   for (const l of arr(sysCache.links)) { if (!under(l.target, a.dir) || /unins/i.test(l.target)) continue; const k = l.place + '|' + l.rel.toLowerCase(); if (seen.has(k)) continue; seen.add(k); if (/\.exe$/i.test(l.target)) hints.push(l.target); const im = /^(.*?)(?:,(-?\d+))?$/.exec(l.icon || ''); const id = 'l' + items.length; data[id] = { place: l.place, rel: l.rel, target: tok(l.target), args: tok(l.args || ''), cwd: tok(l.cwd || ''), icon: tok(im[1] || ''), idx: Number(im[2]) || 0, desc: l.desc || '' }; items.push({ id, kind: 'link', place: l.place, label: l.rel.replace(/\.lnk$/i, ''), on: true }); }
@@ -255,4 +218,4 @@ async function build(out, plans, choice, { title, lang, level = 'normal', icon, 
   }
 }
 
-module.exports = { tokenizer, parseReg, tokenKeys, unitOf, parseHits, termsOf, badDir, runtimeNeeds, peImports, listPrograms, fromExe, analyze, manifestOf, build };
+module.exports = { tokenizer, tokenKeys, unitOf, termsOf, badDir, runtimeNeeds, peImports, listPrograms, fromExe, analyze, manifestOf, build };

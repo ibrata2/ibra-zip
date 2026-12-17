@@ -270,7 +270,7 @@ function start() {
     join: ({ file, out, replace }, h) => E.joinFiles(file, out, { replace, ...h }),
     hash: ({ file }, h) => E.checksums(file, h),
     setup: ({ out, folder, opts }, h) => E.makeSetup(out, folder, { ...opts, icon: opts.icon || res('app.ico', 'icon.ico'), ...h }),
-    async analyze({ id }, h) { const a = programs.find((x) => x.id === id); if (!a) throw new E.EngineError('notFound'); const p = await Pack.analyze(a, { ...h, all: programs.filter((x) => x.ok) }); plans.set(id, p); const { data, ...v } = p; return v; },
+    async analyze({ id, batch = [] }, h) { const a = programs.find((x) => x.id === id); if (!a) throw new E.EngineError('notFound'); const p = await Pack.analyze(a, { ...h, all: programs.filter((x) => x.ok), batch: programs.filter((x) => batch.includes(x.id)) }); plans.set(id, p); const { data, ...v } = p; return v; },
     async pack({ out, ids, choice, opts }, h) { const list = ids.map((i) => plans.get(i)).filter(Boolean); if (list.length !== ids.length) throw new E.EngineError('notFound'); return Pack.build(out, list, choice, { title: opts.title, lang: opts.lang, level: opts.level, icon: opts.icon, replace: opts.replace, defaultIcon: res('app.ico', 'icon.ico'), ...h }); },
     async scan({ file }, h) {
       if (!IS_WIN) throw new E.EngineError('noDefender');

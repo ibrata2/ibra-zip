@@ -69,12 +69,12 @@ namespace IbraSetup {
   }
 
   class MainForm : Form {
-    public static int Exit = 3; readonly Package _p; readonly T _t; readonly List<CheckBox> _cb = new List<CheckBox>(); readonly List<Label> _st = new List<Label>(); readonly Btn _go = new Btn(), _no = new Btn(); readonly CheckBox _desk = new CheckBox(); readonly Label _msg = new Label(); readonly Panel _bar = new Panel(); int _pct; bool _busy; Installer _i;
+    public static int Exit = 3; readonly Package _p; readonly T _t; readonly bool _ar; readonly List<CheckBox> _cb = new List<CheckBox>(); readonly List<Label> _st = new List<Label>(); readonly Btn _go = new Btn(), _no = new Btn(); readonly CheckBox _desk = new CheckBox(); readonly Label _msg = new Label(); readonly Panel _bar = new Panel(); int _pct; bool _busy; Installer _i;
     static readonly Color Bg = Color.FromArgb(16, 11, 13), Card = Color.FromArgb(30, 21, 24), Mut = Color.FromArgb(184, 170, 173);
     public static GraphicsPath Round(Rectangle r, int d) { GraphicsPath p = new GraphicsPath(); d *= 2; p.AddArc(r.X, r.Y, d, d, 180, 90); p.AddArc(r.Right - d, r.Y, d, d, 270, 90); p.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90); p.AddArc(r.X, r.Bottom - d, d, d, 90, 90); p.CloseFigure(); return p; }
     static string Human(long b) { string[] u = new string[] { "B", "KB", "MB", "GB" }; double v = b; int i = 0; while (v >= 1024 && i < 3) { v /= 1024; i++; } return "\u200e" + v.ToString(i > 0 && v < 100 ? "0.0" : "0", System.Globalization.CultureInfo.InvariantCulture) + " " + u[i]; }
     public MainForm(Package p, bool ar, string shot) {
-      _p = p; _t = new T(ar); AutoScaleDimensions = new SizeF(96, 96); AutoScaleMode = AutoScaleMode.Dpi; ClientSize = new Size(620, 520); BackColor = Bg; ForeColor = Color.White; Font = new Font("Segoe UI", 10f); FormBorderStyle = FormBorderStyle.FixedSingle; MaximizeBox = false; StartPosition = FormStartPosition.CenterScreen; Text = J.S(p.Manifest, "title"); RightToLeft = ar ? RightToLeft.Yes : RightToLeft.No; RightToLeftLayout = ar;
+      _p = p; _t = new T(ar); AutoScaleDimensions = new SizeF(96, 96); AutoScaleMode = AutoScaleMode.Dpi; ClientSize = new Size(620, 520); BackColor = Bg; ForeColor = Color.White; Font = new Font("Segoe UI", 10f); FormBorderStyle = FormBorderStyle.FixedSingle; MaximizeBox = false; StartPosition = FormStartPosition.CenterScreen; Text = J.S(p.Manifest, "title"); RightToLeft = ar ? RightToLeft.Yes : RightToLeft.No; _ar = ar;
       try { Icon = Icon.ExtractAssociatedIcon(p.Self); } catch { }
       Panel head = new Panel(); head.SetBounds(0, 0, 620, 92); head.BackColor = Color.FromArgb(58, 8, 16); Controls.Add(head);
       PictureBox ic = new PictureBox(); ic.SetBounds(22, 18, 56, 56); ic.SizeMode = PictureBoxSizeMode.Zoom; try { ic.Image = new Icon(Icon, 256, 256).ToBitmap(); } catch { } head.Controls.Add(ic);
@@ -90,11 +90,14 @@ namespace IbraSetup {
       _msg.SetBounds(22, 404, 576, 24); _msg.UseMnemonic = false; _msg.AutoEllipsis = true; _msg.ForeColor = Mut; Controls.Add(_msg); _bar.SetBounds(22, 430, 576, 10); _bar.Visible = false; _bar.Paint += PaintBar; Controls.Add(_bar);
       _go.Primary = true; _go.Text = _t["install"]; _go.SetBounds(418, 456, 180, 46); _go.Click += delegate { Start(); }; Controls.Add(_go); _no.Text = _t["close"]; _no.SetBounds(296, 456, 112, 46); _no.Click += delegate { if (_busy) { _no.Enabled = false; _i.Cancel(); } else Close(); }; Controls.Add(_no);
       LinkLabel w = new LinkLabel(); w.Text = "IBRA ZIP"; w.LinkColor = Color.FromArgb(255, 107, 124); w.ActiveLinkColor = Color.White; w.SetBounds(22, 468, 200, 24); w.LinkClicked += delegate { try { Process.Start("https://ibraprogram.netlify.app/"); } catch { } }; Controls.Add(w);
+      if (ar) Mirror(this);
       AcceptButton = _go; Sync(); FormClosing += delegate (object o, FormClosingEventArgs e) { if (_busy) e.Cancel = true; };
       if (shot != null) Shown += delegate { System.Windows.Forms.Timer q = new System.Windows.Forms.Timer(); q.Interval = 700; q.Tick += delegate { q.Stop(); using (Bitmap b = new Bitmap(Width, Height)) { DrawToBitmap(b, new Rectangle(0, 0, Width, Height)); b.Save(shot); } Close(); }; q.Start(); };
     }
+    // قلب الترتيب للعربي يدوياً: ويندوز ما يقلب محتوى اللوحات الداخلية
+    static void Mirror(Control p) { foreach (Control c in p.Controls) { if (!(p is FlowLayoutPanel)) c.Left = p.ClientSize.Width - c.Right; if (c.Controls.Count > 0) Mirror(c); } }
     static Label L(string s, float z, FontStyle f, Color c) { Label l = new Label(); l.Text = s; l.Font = new Font("Segoe UI", z, f); l.ForeColor = c; l.BackColor = Color.Transparent; l.UseMnemonic = false; return l; }
-    void PaintBar(object o, PaintEventArgs e) { e.Graphics.Clear(Card); int w = _bar.Width * _pct / 100; if (w < 1) return; using (LinearGradientBrush b = new LinearGradientBrush(_bar.ClientRectangle, Color.FromArgb(143, 6, 23), Color.FromArgb(255, 70, 92), 0f)) e.Graphics.FillRectangle(b, 0, 0, w, _bar.Height); }
+    void PaintBar(object o, PaintEventArgs e) { e.Graphics.Clear(Card); int w = _bar.Width * _pct / 100; if (w < 1) return; using (LinearGradientBrush b = new LinearGradientBrush(_bar.ClientRectangle, Color.FromArgb(143, 6, 23), Color.FromArgb(255, 70, 92), 0f)) e.Graphics.FillRectangle(b, _ar ? _bar.Width - w : 0, 0, w, _bar.Height); }
     void Sync() { bool any = false; foreach (CheckBox c in _cb) any |= c.Checked; _go.Enabled = any && !_busy; }
     void Start() {
       List<int> q = new List<int>(); for (int n = 0; n < _cb.Count; n++) { if (_cb[n].Checked) q.Add(n); _cb[n].Enabled = false; } _busy = true; _desk.Enabled = false; _bar.Visible = true; _no.Text = _t["cancel"]; Sync(); _no.Focus(); _i = new Installer(_p); _i.Desktop = _desk.Checked; foreach (int n in q) { _st[n].Text = _t["wait"]; _st[n].ForeColor = Mut; }
