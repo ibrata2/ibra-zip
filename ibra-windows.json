@@ -1,1 +1,15 @@
-{ "name": "IBRA ZIP", "description": "فتح وضغط وتجزئة الملفات المضغوطة: ZIP وRAR و7z وغيرها", "icon": "build/icon-1024.png", "category": "أدوات", "screenshots": ["docs/store/01-home.jpg", "docs/store/02-archive.jpg", "docs/store/03-compress.jpg", "docs/store/04-progress.jpg", "docs/store/05-tools.jpg", "docs/store/06-light.jpg"] }
+{
+  "name": "IBRA ZIP",
+  "description": "فتح وضغط وتجزئة الملفات المضغوطة، وحزم البرامج المنصّبة بملف تنصيب واحد",
+  "icon": "build/icon-1024.png",
+  "category": "أدوات",
+  "screenshots": [
+    "docs/store/01-home.jpg",
+    "docs/store/07-pack.jpg",
+    "docs/store/02-archive.jpg",
+    "docs/store/03-compress.jpg",
+    "docs/store/04-progress.jpg",
+    "docs/store/05-tools.jpg",
+    "docs/store/06-light.jpg"
+  ]
+}

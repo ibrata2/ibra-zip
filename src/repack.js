@@ -167,7 +167,7 @@ async function analyze(a, { ctl, onProgress, all = [], batch = [a] } = {}) {
   step(82, 'Registry'); let rn = 0; const data = {}; const full = await scan('export', [...new Set([...units.values()].map((u) => u.key))], ctl);
   for (const u of units.values()) {
     let keys; if (u.valueOnly) { const k0 = full[u.key][0]; keys = k0 ? [{ k: k0.k, v: k0.v.filter((v) => v.n === u.name) }] : []; } else keys = full[u.key];
-    if (!keys.length || !keys.some((k) => k.v.length)) continue; const id = 'r' + rn++; data[id] = tokenKeys(keys, tok); items.push({ id, kind: u.kind === 'run' ? 'run' : 'reg', label: shortHive(u.key) + (u.valueOnly ? '  →  ' + u.name : ''), count: keys.reduce((s, k) => s + k.v.length, 0), on: u.kind !== 'run', cls: u.kind === 'class' });
+    if (!keys.length || !keys.some((k) => k.v.length)) continue; const id = 'r' + rn++; data[id] = tokenKeys(keys, tok); items.push({ id, kind: u.kind === 'run' ? 'run' : u.kind === 'app' && /^HKCU/i.test(u.key) ? 'ureg' : 'reg', label: shortHive(u.key) + (u.valueOnly ? '  →  ' + u.name : ''), count: keys.reduce((s, k) => s + k.v.length, 0), on: u.kind !== 'run', cls: u.kind === 'class' });
   }
   // خدمات واختصارات ودرايفرات
   step(90, 'Services'); if (!sysCache) sysCache = (await ps(PS_SYS)) || { links: [], services: [], drivers: [] };
@@ -187,17 +187,17 @@ function manifestOf(plans, choice, meta) {
   return { v: 1, title: meta.title, lang: meta.lang || 'ar', created: new Date().toISOString(), apps: plans.map((p) => {
     const on = new Set(p.items.filter((i) => i.lock || (choice[p.id] ? choice[p.id].includes(i.id) : i.on)).map((i) => i.id)); const of = (k) => p.items.filter((i) => on.has(i.id) && i.kind === k); const svc = of('svc').map((i) => p.data[i.id]);
     return { name: p.name, version: p.version, publisher: p.publisher, dir: tokenizer(null)(p.dir), main: p.exe ? W.relative(p.dir, p.exe) : '', x64: p.x64, needs: p.needs, size: p.items.filter((i) => on.has(i.id) && i.size).reduce((s, i) => s + i.size, 0),
-      extra: [...of('data'), ...of('user')].map((i) => ({ src: i.src, to: i.to, from: i.label })), reg: [...of('reg'), ...of('run')].flatMap((i) => p.data[i.id]).concat(svc.flatMap((s) => s.params || [])), svc: svc.map(({ params, ...s }) => s), links: of('link').map((i) => p.data[i.id]) };
+      extra: [...of('data'), ...of('user')].map((i) => ({ src: i.src, to: i.to, from: i.label })), reg: [...of('reg'), ...of('ureg'), ...of('run')].flatMap((i) => p.data[i.id]).concat(svc.flatMap((s) => s.params || [])), svc: svc.map(({ params, ...s }) => s), links: of('link').map((i) => p.data[i.id]) };
   }) };
 }
 async function appIcon(exe) { // أيقونة البرنامج نفسه لملف التنصيب
   if ((await fsp.stat(exe)).size > 400 * 1048576) return null; const R = await import('resedit'); const b = await fsp.readFile(exe); const r = R.NtExecutableResource.from(R.NtExecutable.from(b, { ignoreCert: true })); const g = R.Resource.IconGroupEntry.fromEntries(r.entries)[0]; if (!g) return null;
   const ico = new R.Data.IconFile(); ico.icons = g.getIconItemsFromEntries(r.entries).map((d, i) => ({ width: g.icons[i].width, height: g.icons[i].height, colors: g.icons[i].colors, planes: g.icons[i].planes, bitCount: g.icons[i].bitCount, data: d })); const f = E.tmpFile('.ico'); await fsp.writeFile(f, Buffer.from(ico.generate())); return f;
 }
-async function build(out, plans, choice, { title, lang, level = 'normal', icon, defaultIcon, replace, ctl, onProgress } = {}) {
+async function build(out, plans, choice, { title, lang, level = 'normal', icon, defaultIcon, replace, limit = LIMIT, ctl, onProgress } = {}) {
   if (!plans.length) throw new E.EngineError('noFiles'); out = path.resolve(out); const dat = out.replace(/\.exe$/i, '') + '.dat';
   if (!replace && (fs.existsSync(out) || fs.existsSync(dat))) throw new E.EngineError('outExists', out); await fsp.rm(dat, { force: true });
-  const man = manifestOf(plans, choice, { title, lang }); const total = man.apps.reduce((s, a) => s + a.size, 0); const external = total > LIMIT; if (external) man.external = path.basename(dat);
+  const man = manifestOf(plans, choice, { title, lang }); const total = man.apps.reduce((s, a) => s + a.size, 0); const external = total > limit; if (external) man.external = path.basename(dat);
   const stage = await fsp.mkdtemp(path.join(os.tmpdir(), 'ibrapack-')); const links = []; let tmpIco = null, ok = false; const stubFile = path.join(stage, 'stub.bin');
   const link = async (to, at) => { await fsp.mkdir(path.dirname(at), { recursive: true }); await fsp.symlink(to, at, 'junction'); links.push(at); };
   try {
