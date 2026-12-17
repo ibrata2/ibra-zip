@@ -5,16 +5,16 @@ let view = 'home', upd = { state: 'idle', info: null }, reg = null, storeNode = 
 const ROW = 36;
 
 function sidebar() {
-  $('#side').innerHTML = ['home', 'files', 'pack', 'tools', 'settings', 'about'].map((v) => `<button class="nav ${view === v ? 'on' : ''}" data-go="${v}" ${view === v ? 'aria-current="page"' : ''}>${icon(v)}<span>${t(v)}</span>${v === 'settings' && upd.info && upd.info.available ? '<i class="dot"></i>' : ''}</button>`).join('');
+  $('#side').innerHTML = ['home', 'files', 'tools', 'settings', 'about'].map((v) => `<button class="nav ${view === v ? 'on' : ''}" data-go="${v}" ${view === v ? 'aria-current="page"' : ''}>${icon(v)}<span>${t(v)}</span>${v === 'settings' && upd.info && upd.info.available ? '<i class="dot"></i>' : ''}</button>`).join('');
   $('#tag').textContent = t('tagline');
 }
-function go(v) { view = v; $$('.view').forEach((e) => e.classList.toggle('on', e.id === 'v-' + v)); sidebar(); return ({ home, files: renderFiles, pack: packView, tools, settings, about })[v](); }
+function go(v) { view = v; $$('.view').forEach((e) => e.classList.toggle('on', e.id === 'v-' + v)); sidebar(); return ({ home, files: renderFiles, tools, settings, about })[v](); }
 
 // ───── الرئيسية ─────
 async function home() {
   const el = $('#v-home'); const tile = (id, ic, k, d) => `<button class="tile" data-act="${id}">${icon(ic)}<span><b>${t(k)}</b><small>${t(d)}</small></span></button>`;
   el.innerHTML = `<div class="hero"><img src="../../build/icon.png" alt=""><div class="grow"><h1>${t('heroT')}</h1><p>${t('heroD')}</p><div class="row"><button class="btn primary big" data-act="compressFiles">${icon('add')}${t('pickFiles')}</button><button class="btn big" data-act="compressFolder">${icon('folder')}${t('pickFolder')}</button><button class="btn big" data-act="open">${icon('archive')}${t('openArc')}</button></div></div></div>
-  <div class="tiles">${tile('pack', 'pack', 'pack', 'packD')}${tile('split', 'split', 'split', 'splitD')}${tile('join', 'join', 'join', 'joinD')}${tile('sfx', 'exe', 'sfx', 'sfxD')}</div>
+  <div class="tiles">${tile('split', 'split', 'split', 'splitD')}${tile('join', 'join', 'join', 'joinD')}${tile('sfx', 'exe', 'sfx', 'sfxD')}${tile('convert', 'swap', 'convert', 'convertD')}</div>
   <div id="storeSlot"></div><section class="recents"><div class="shead"><h2>${t('recent')}</h2><button class="btn sm ghost" data-act="clearRec" id="clr" hidden>${t('clear')}</button></div><div id="rec"></div></section>`;
   placeStore();
   const r = await api.recents(); const box = $('#rec'); if (!box) return; $('#clr').hidden = !r.length;
@@ -159,7 +159,7 @@ function onCtx(e) {
 
 // ───── الأدوات ─────
 function tools() {
-  const c = [['pack', 'pack'], ['split', 'split'], ['join', 'join'], ['convert', 'swap'], ['batch', 'batch'], ['sfx', 'exe'], ['setup', 'setup'], ['hash', 'hash'], ['passgen', 'key'], ['scan', 'bug']];
+  const c = [['split', 'split'], ['join', 'join'], ['convert', 'swap'], ['batch', 'batch'], ['sfx', 'exe'], ['setup', 'setup'], ['hash', 'hash'], ['passgen', 'key'], ['scan', 'bug']];
   $('#v-tools').innerHTML = `<h1>${t('tools')}</h1><div class="tiles three">${c.map(([id, ic]) => `<button class="tile" data-act="${id}">${icon(ic)}<span><b>${t(id)}</b><small>${t(id + 'D')}</small></span></button>`).join('')}</div>`;
 }
 
@@ -194,7 +194,6 @@ function about() {
 
 // ───── الأفعال العامة ─────
 const ACT = {
-  pack: () => go('pack'),
   async compressFiles() { const f = await pickSources(false); if (f.length) await compressDialog(f); home(); }, async compressFolder() { const f = await pickSources(true); if (f.length) await compressDialog(f); home(); },
   async open() { const f = (await api.pick({ filters: [{ name: t('openArc'), extensions: [...S.info.exts, '001', 'exe'] }, { name: '*', extensions: ['*'] }] }))[0]; if (f) enterArc(f); }, async clearRec() { await api.clearRecents(); home(); }, regOpen: () => api.regOpen(), ...Object.fromEntries(Object.keys(Tools).map((k) => [k, () => Tools[k]()])),
 };

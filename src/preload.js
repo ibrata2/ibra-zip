@@ -9,7 +9,6 @@ contextBridge.exposeInMainWorld('api', {
   suggest: inv('path:suggest'), pathInfo: inv('path:info'), join: inv('path:join'),
   pick: inv('dlg:files'), show: inv('sh:show'), openPath: inv('sh:open'), link: inv('sh:link'), copy: inv('clip'),
   open: inv('arc:open'), password: inv('arc:password'), recents: inv('arc:recents'), clearRecents: inv('arc:clearRecents'), plan: inv('arc:plan'), preview: inv('arc:preview'),
-  packList: inv('pack:list'), packExe: inv('pack:exe'), packIcon: inv('pack:icon'),
   job: inv('job:run'), cancel: inv('job:cancel'), onProgress: on('job:progress'),
   updCheck: inv('update:check'), updDownload: inv('update:download'), updCancel: inv('update:cancel'), updInstall: inv('update:install'), updPage: inv('update:openPage'), onUpd: on('update:progress'),
   pathOf: (f) => webUtils.getPathForFile(f),

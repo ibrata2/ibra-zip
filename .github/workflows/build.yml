@@ -29,8 +29,6 @@ jobs:
           choco install winrar -y --no-progress
           "NSIS_PATH=C:\Program Files (x86)\NSIS\makensis.exe" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
           if (-not (Test-Path "C:\Program Files\WinRAR\Rar.exe")) { Write-Host "::warning::WinRAR missing, RAR tests will be skipped" }
-      - name: Compile the setup template
-        run: npm run stub
       - name: Engine tests
         run: npm test
       - name: Build installer
@@ -45,8 +43,6 @@ jobs:
         run: node scripts/win-smoke.js
       - name: Windows 11 main right-click menu
         run: node scripts/win-menu.js
-      - name: Pack real programs, wipe them, reinstall from the pack
-        run: node scripts/win-pack.js
       - uses: actions/upload-artifact@v4
         if: always()
         with:
