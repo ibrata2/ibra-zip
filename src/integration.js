@@ -63,6 +63,7 @@ function baseSections(exe, fileIcon, lang) {
     [`${CLS}\\${PROG}`, { '': t.type }], [`${CLS}\\${PROG}\\DefaultIcon`, { '': `"${fileIcon}"` }], [`${CLS}\\${PROG}\\shell\\open\\command`, { '': `"${exe}" --open "%1"` }],
     [caps, { ApplicationName: 'IBRA ZIP', ApplicationDescription: 'IBRA ZIP - IBRAPROGRAM', ApplicationIcon: `${exe},0` }],
     [`${caps}\\FileAssociations`, Object.fromEntries(DEFAULT_EXT.map((e) => ['.' + e, PROG]))],
+    ['HKEY_CURRENT_USER\\Software\\IbraZip', { Lang: lang }], // تقراها إضافة القائمة الرئيسية
     ['HKEY_CURRENT_USER\\Software\\RegisteredApplications', { 'IBRA ZIP': 'Software\\IbraZip\\Capabilities' }],
     ...DEFAULT_EXT.map((e) => [`${CLS}\\.${e}\\OpenWithProgids`, { [PROG]: '' }]),
   ];
@@ -75,6 +76,7 @@ module.exports = {
   async register(exe, fileIcon, lang, menu = true) {
     const r = await importReg([...menuRemoval(), ...baseSections(exe, fileIcon, lang), ...(menu ? menuSections(exe, lang) : [])]); await refresh(); return r;
   },
+  setLang: (lang) => importReg([['HKEY_CURRENT_USER\\Software\\IbraZip', { Lang: lang }]]),
   async setMenu(on, exe, lang) { return importReg([...menuRemoval(), ...(on ? menuSections(exe, lang) : [])]); },
   async menuState() { return (await query(`${CLS}\\Directory\\shell\\IbraZip`, 'MUIVerb')) !== null; },
   async defaultState() { return (await query(`${CLS}\\.7z`)) === PROG; },

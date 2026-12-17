@@ -93,7 +93,13 @@ FunctionEnd
 Section "Install"
   !insertmacro CloseApp
   SetOutPath "$INSTDIR"
-  File /r "..\dist\win-unpacked\*.*"
+  File /r /x shell-1 "..\dist\win-unpacked\*.*"
+  ; إضافة القائمة ممكن يكون الويندوز مستخدمها، فإذا محجوزة تبقى نفسها
+  SetOverwrite try
+  SetOutPath "$INSTDIR\resources\shell-1"
+  File /nonfatal "..\dist\win-unpacked\resources\shell-1\*.*"
+  SetOverwrite on
+  SetOutPath "$INSTDIR"
   WriteUninstaller "$INSTDIR\Uninstall IBRA ZIP.exe"
   CreateShortCut "$DESKTOP\${APPNAME}.lnk" "$INSTDIR\${EXENAME}"
   CreateDirectory "$SMPROGRAMS\IBRAPROGRAM"
@@ -131,7 +137,8 @@ Section "Uninstall"
   Delete "$SMPROGRAMS\IBRAPROGRAM\${APPNAME}.lnk"
   Delete "$SMPROGRAMS\IBRAPROGRAM\Uninstall ${APPNAME}.lnk"
   RMDir "$SMPROGRAMS\IBRAPROGRAM"
-  RMDir /r "$INSTDIR"
+  Sleep 1500
+  RMDir /r /REBOOTOK "$INSTDIR"
   DeleteRegKey HKCU "${UNKEY}"
   DeleteRegKey HKCU "Software\IbraZip"
 SectionEnd

@@ -43,6 +43,8 @@ jobs:
           "VER=$v" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
       - name: Smoke test of the installed app
         run: node scripts/win-smoke.js
+      - name: Windows 11 main right-click menu
+        run: node scripts/win-menu.js
       - name: Pack real programs, wipe them, reinstall from the pack
         run: node scripts/win-pack.js
       - uses: actions/upload-artifact@v4

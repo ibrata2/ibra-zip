@@ -4,3 +4,4 @@ dist/
 .DS_Store
 engine/win/setup.stub
 engine/win/regscan.exe
+engine/shell/

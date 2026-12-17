@@ -10,6 +10,7 @@ const os = require('os');
 const E = require('./engine');
 const Reg = require('./integration');
 const Pack = require('./repack');
+const Shell = require('./shellext');
 
 const IS_WIN = process.platform === 'win32';
 const VERSION = require('../package.json').version;
@@ -28,11 +29,18 @@ const settings = () => ({ ...DEFAULTS, ...readJSON('settings.json', {}) });
 const save = (s) => writeJSON('settings.json', { ...readJSON('settings.json', {}), ...s });
 
 // ───── أوامر التشغيل (من الزر اليمين أو فتح ملف) ─────
+const APP_DIR = path.dirname(process.execPath);
 const ACTIONS = ['--open', '--here', '--to', '--add', '--zip', '--7z', '--test'];
+// قائمة ملفات طويلة تجي من القائمة الرئيسية (ملف مؤقت UTF-16 نقراه ونمسحه)
+function readList(f) {
+  if (path.dirname(path.resolve(f)).toLowerCase() !== path.resolve(os.tmpdir()).toLowerCase() || !/^ibz.*\.tmp$/i.test(path.basename(f))) return [];
+  try { const l = fs.readFileSync(f, 'utf16le').split('\n').filter((p) => path.isAbsolute(p) && fs.existsSync(p)); fs.rmSync(f, { force: true }); return l; } catch { return []; }
+}
 function parseArgs(argv) {
   const a = argv.slice(1).filter((x) => app.isPackaged || path.resolve(x) !== app.getAppPath()); let action = null; const paths = [];
   for (const x of a) {
     if (ACTIONS.includes(x)) action = x.slice(2);
+    else if (x.startsWith('--list=')) paths.push(...readList(x.slice(7)));
     else if (!x.startsWith('--') && path.isAbsolute(x) && fs.existsSync(x)) paths.push(x);
   }
   return paths.length ? { action: action || 'open', paths } : null;
@@ -42,7 +50,7 @@ const argv = process.argv;
 if (argv.includes('--register') || argv.includes('--unregister')) {
   app.whenReady().then(async () => {
     const s = settings(); let r;
-    if (argv.includes('--register')) r = await Reg.register(EXE, FILE_ICO, s.lang, s.menu !== false); else r = await Reg.unregister(s.prevAssoc || {});
+    if (argv.includes('--register')) r = await Reg.register(EXE, FILE_ICO, s.lang, s.menu !== false && !(await Shell.state(APP_DIR))); else { await Shell.remove(); r = await Reg.unregister(s.prevAssoc || {}); }
     app.exit(r.ok ? 0 : 1);
   });
 } else if (!app.requestSingleInstanceLock({ args: parseArgs(argv) })) {
@@ -155,15 +163,20 @@ function start() {
 
   // ───── معلومات عامة ─────
   ipcMain.handle('app:info', () => ({ version: VERSION, settings: settings(), theme: applyTheme(settings().theme), isWin: IS_WIN, packaged: app.isPackaged, hasRar: !!E.findRar(), exts: E.ARCHIVE_EXT, home: os.homedir(), sep: path.sep }));
-  ipcMain.handle('settings:save', async (_e, s) => { save(s); if (s.lang && IS_WIN && app.isPackaged && (await Reg.menuState())) await Reg.register(EXE, FILE_ICO, s.lang, true); return true; });
+  ipcMain.handle('settings:save', async (_e, s) => { save(s); if (s.lang && IS_WIN && app.isPackaged) { if (await Reg.menuState()) await Reg.register(EXE, FILE_ICO, s.lang, true); else await Reg.setLang(s.lang); } return true; });
   ipcMain.handle('theme:set', (_e, n) => { save({ theme: n }); const r = applyTheme(n); broadcast('theme:changed', r); return r; });
 
   // ───── الربط مع الويندوز ─────
-  ipcMain.handle('reg:state', async () => (IS_WIN && app.isPackaged ? { available: true, menu: await Reg.menuState(), def: await Reg.defaultState() } : { available: false, menu: false, def: false }));
-  ipcMain.handle('reg:menu', async (_e, on) => { if (!IS_WIN || !app.isPackaged) return { ok: false }; save({ menu: on }); return Reg.setMenu(on, EXE, settings().lang); });
+  ipcMain.handle('reg:state', async () => (IS_WIN && app.isPackaged ? { available: true, win11: Shell.supported(), main: await Shell.state(APP_DIR), menu: await Reg.menuState(), def: await Reg.defaultState() } : { available: false, win11: false, main: false, menu: false, def: false }));
+  ipcMain.handle('reg:menu', async (_e, on) => { if (!IS_WIN || !app.isPackaged) return { ok: false }; save({ menu: on }); if (!on) await Shell.remove(); return Reg.setMenu(on && !(await Shell.state(APP_DIR)), EXE, settings().lang); });
+  // القائمة الرئيسية لويندوز 11: إذا نجحت نشيل القديمة حتى ما تتكرر، وإذا ما نجحت القديمة تبقى
+  ipcMain.handle('reg:main', async (_e, on) => {
+    if (!IS_WIN || !app.isPackaged) return { ok: false, code: 'shellNo' }; await Reg.setLang(settings().lang);
+    const r = on ? await Shell.install(APP_DIR) : (await Shell.remove(), { ok: true }); const active = await Shell.state(APP_DIR); if (on && active) save({ menu: true }); await Reg.setMenu(settings().menu !== false && !active, EXE, settings().lang); return r;
+  });
   ipcMain.handle('reg:default', async (_e, on) => {
     if (!IS_WIN || !app.isPackaged) return { ok: false };
-    await Reg.register(EXE, FILE_ICO, settings().lang, settings().menu !== false);
+    await Reg.register(EXE, FILE_ICO, settings().lang, settings().menu !== false && !(await Shell.state(APP_DIR)));
     const r = await Reg.setDefault(on, settings().prevAssoc || {}); if (on) save({ prevAssoc: r.previous }); return r;
   });
   ipcMain.handle('reg:openSettings', () => { if (IS_WIN) shell.openExternal('ms-settings:defaultapps?registeredAppUser=IBRA%20ZIP'); });
