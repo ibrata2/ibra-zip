@@ -5,13 +5,13 @@
   <Resources><Resource Language="en-us"/></Resources>
   <Dependencies><TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.22000.0" MaxVersionTested="10.0.26100.0"/></Dependencies>
   <Capabilities><rescap:Capability Name="runFullTrust"/><rescap:Capability Name="unvirtualizedResources"/></Capabilities>
-  <Applications><Application Id="Shell" Executable="resources\engine\7z.exe" uap10:TrustLevel="mediumIL" uap10:RuntimeBehavior="win32App">
+  <Applications><Application Id="Shell" Executable="IbraZipShellHost.exe" uap10:TrustLevel="mediumIL" uap10:RuntimeBehavior="win32App">
     <uap:VisualElements AppListEntry="none" DisplayName="IBRA ZIP" Description="IBRA ZIP" BackgroundColor="transparent" Square150x150Logo="logo.png" Square44x44Logo="logo44.png"/>
     <Extensions>
       <desktop4:Extension Category="windows.fileExplorerContextMenus"><desktop4:FileExplorerContextMenus>
         <desktop5:ItemType Type="Directory"><desktop5:Verb Id="IbraZip" Clsid="6e1b7c52-3d0a-4f6e-9b41-1ba0a21b5a50"/></desktop5:ItemType>
         <desktop5:ItemType Type="*"><desktop5:Verb Id="IbraZip" Clsid="6e1b7c52-3d0a-4f6e-9b41-1ba0a21b5a50"/></desktop5:ItemType>
       </desktop4:FileExplorerContextMenus></desktop4:Extension>
-      <com:Extension Category="windows.comServer"><com:ComServer><com:SurrogateServer DisplayName="IBRA ZIP"><com:Class Id="6e1b7c52-3d0a-4f6e-9b41-1ba0a21b5a50" Path="resources\shell-1\IbraZipShell.dll" ThreadingModel="STA"/></com:SurrogateServer></com:ComServer></com:Extension>
+      <com:Extension Category="windows.comServer"><com:ComServer><com:SurrogateServer DisplayName="IBRA ZIP"><com:Class Id="6e1b7c52-3d0a-4f6e-9b41-1ba0a21b5a50" Path="IbraZipShell.dll" ThreadingModel="STA"/></com:SurrogateServer></com:ComServer></com:Extension>
     </Extensions></Application></Applications>
 </Package>
