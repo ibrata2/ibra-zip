@@ -1,5 +1,7 @@
 // IBRA ZIP — أوامر القائمة الرئيسية للزر اليمين بويندوز 11 (IExplorerCommand)
 // برمجة وتطوير ابراهيم الخزرجي — IBRAPROGRAM
+#define _WIN32_WINNT 0x0A00
+#define NTDDI_VERSION 0x0A00000C
 #include <windows.h>
 #include <shobjidl_core.h>
 #include <shlwapi.h>
@@ -45,7 +47,11 @@ static HRESULT Launch(const wchar_t* verb, IShellItemArray* a) {
     wchar_t d[MAX_PATH], f[MAX_PATH]; if (!GetTempPathW(MAX_PATH, d) || !GetTempFileNameW(d, L"ibz", 0, f)) return E_FAIL;
     HANDLE h = CreateFileW(f, GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, 0, nullptr); if (h == INVALID_HANDLE_VALUE) return E_FAIL; DWORD w; for (auto& p : v) { std::wstring l = p + L"\n"; WriteFile(h, l.data(), (DWORD)(l.size() * 2), &w, nullptr); } CloseHandle(h); args = std::wstring(verb) + L" " + Quote(std::wstring(L"--list=") + f);
   }
-  std::wstring exe = ExePath(); SHELLEXECUTEINFOW si = { sizeof(si) }; si.fMask = SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI; si.lpFile = exe.c_str(); si.lpParameters = args.c_str(); si.nShow = SW_SHOWNORMAL; return ShellExecuteExW(&si) ? S_OK : HRESULT_FROM_WIN32(GetLastError());
+  // خارج هوية الحزمة، حتى البرنامج يشتغل مثل ما لو انفتح من اختصاره (نفس الإعدادات ونفس المجلدات)
+  std::wstring exe = ExePath(), cmd = Quote(exe) + L" " + args, cwd = exe.substr(0, exe.find_last_of(L'\\')); SIZE_T z = 0; InitializeProcThreadAttributeList(nullptr, 1, 0, &z); std::vector<BYTE> buf(z); STARTUPINFOEXW si = {}; si.StartupInfo.cb = sizeof(si); si.lpAttributeList = (LPPROC_THREAD_ATTRIBUTE_LIST)buf.data(); DWORD policy = PROCESS_CREATION_DESKTOP_APP_BREAKAWAY_OVERRIDE;
+  if (!InitializeProcThreadAttributeList(si.lpAttributeList, 1, 0, &z) || !UpdateProcThreadAttribute(si.lpAttributeList, 0, PROC_THREAD_ATTRIBUTE_DESKTOP_APP_POLICY, &policy, sizeof(policy), nullptr, nullptr)) return HRESULT_FROM_WIN32(GetLastError());
+  PROCESS_INFORMATION pi = {}; BOOL ok = CreateProcessW(exe.c_str(), &cmd[0], nullptr, nullptr, FALSE, EXTENDED_STARTUPINFO_PRESENT, nullptr, cwd.c_str(), &si.StartupInfo, &pi); HRESULT hr = ok ? S_OK : HRESULT_FROM_WIN32(GetLastError()); DeleteProcThreadAttributeList(si.lpAttributeList);
+  if (ok) { AllowSetForegroundWindow(pi.dwProcessId); CloseHandle(pi.hThread); CloseHandle(pi.hProcess); } return hr;
 }
 
 struct Def { const wchar_t* verb; const wchar_t* ar; const wchar_t* en; int kind; }; // kind: 0 دائماً، 1 أرشيف فقط، 2 عنوان باسم الملف
