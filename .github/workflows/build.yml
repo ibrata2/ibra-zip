@@ -1,0 +1,71 @@
+name: Build & Release
+# يفحص البرنامج ويبنيه على ويندوز حقيقي، ينصبه ويجربه، وينشر الإصدار إذا رقمه جديد
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md', '.ibra/**', 'docs/**']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: build
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --no-audit --no-fund
+      - name: Install NSIS and WinRAR (WinRAR only to make RAR test files)
+        run: |
+          choco install nsis -y --no-progress
+          choco install winrar -y --no-progress
+          "NSIS_PATH=C:\Program Files (x86)\NSIS\makensis.exe" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
+          if (-not (Test-Path "C:\Program Files\WinRAR\Rar.exe")) { Write-Host "::warning::WinRAR missing, RAR tests will be skipped" }
+      - name: Engine tests
+        run: npm test
+      - name: Build installer
+        run: npm run dist
+      - name: Install silently
+        run: |
+          $v = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          $f = "dist/IBRA-ZIP-Setup-$v.exe"
+          Start-Process $f -ArgumentList '/S' -Wait
+          "VER=$v" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
+      - name: Smoke test of the installed app
+        run: node scripts/win-smoke.js
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: smoke
+          path: smoke
+      - name: Defender scan
+        run: |
+          $mp = "$env:ProgramFiles\Windows Defender\MpCmdRun.exe"
+          if (Test-Path $mp) { & $mp -Scan -ScanType 3 -File (Resolve-Path "dist/IBRA-ZIP-Setup-$env:VER.exe").Path -DisableRemediation; Write-Host "Defender exit code: $LASTEXITCODE" }
+          exit 0
+      - name: Release notes
+        shell: bash
+        run: |
+          f="dist/IBRA-ZIP-Setup-$VER.exe"; sha=$(sha256sum "$f" | cut -d' ' -f1); mb=$(( $(stat -c %s "$f") / 1048576 ))
+          { cat "releases/notes/$VER.md"; echo; echo "**الملف:** \`IBRA-ZIP-Setup-$VER.exe\` — ${mb} MB — ويندوز 10/11 (64-bit)"; echo; echo "**SHA-256:** \`$sha\`"; echo; echo "برمجة وتطوير ابراهيم الخزرجي — https://ibraprogram.netlify.app/"; } > body.md
+          cat body.md
+          if gh release view "v$VER" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then echo "NEW=false" >> "$GITHUB_ENV"; else echo "NEW=true" >> "$GITHUB_ENV"; fi
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: softprops/action-gh-release@v2
+        if: env.NEW == 'true'
+        with:
+          tag_name: v${{ env.VER }}
+          target_commitish: ${{ github.sha }}
+          name: IBRA ZIP ${{ env.VER }}
+          body_path: body.md
+          files: dist/IBRA-ZIP-Setup-${{ env.VER }}.exe
+          make_latest: true

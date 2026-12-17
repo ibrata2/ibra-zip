@@ -1,0 +1,75 @@
+{
+  "name": "ibra-zip",
+  "productName": "IBRA ZIP",
+  "version": "1.0.0",
+  "description": "IBRA ZIP - برنامج ضغط وفك وتجزئة الملفات المضغوطة لويندوز",
+  "main": "src/main.js",
+  "author": "Ibrahim Al-Khazraji (IBRAPROGRAM)",
+  "license": "UNLICENSED",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test test/engine.test.js",
+    "pack": "electron-builder --win dir --x64 --publish never",
+    "installer": "node scripts/make-installer.js",
+    "dist": "npm run pack && npm run installer"
+  },
+  "dependencies": {
+    "resedit": "^3.1.1"
+  },
+  "devDependencies": {
+    "electron": "^45.8.1",
+    "electron-builder": "^26.18.0",
+    "playwright-core": "^1.50.0"
+  },
+  "build": {
+    "appId": "com.ibraprogram.ibrazip",
+    "productName": "IBRA ZIP",
+    "copyright": "© IBRAPROGRAM - ابراهيم الخزرجي",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "src/**/*",
+      "build/icon.png",
+      "build/file.png",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "engine/win",
+        "to": "engine"
+      },
+      {
+        "from": "build/file.ico",
+        "to": "file.ico"
+      },
+      {
+        "from": "build/icon.ico",
+        "to": "app.ico"
+      }
+    ],
+    "electronLanguages": [
+      "en-US",
+      "ar"
+    ],
+    "afterPack": "scripts/after-pack.js",
+    "win": {
+      "target": [
+        {
+          "target": "dir",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico",
+      "signAndEditExecutable": false
+    }
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ibrata2/ibra-zip.git"
+  }
+}

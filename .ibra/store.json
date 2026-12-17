@@ -1,0 +1,56 @@
+{
+  "name": "IBRA ZIP",
+  "tagline": "افتح واضغط وقسّم ملفاتك: ZIP وRAR و7z",
+  "description": [
+    "برنامج ويندوز مجاني لفتح وضغط وتجزئة الملفات المضغوطة، عربي ويشتغل بدون إنترنت.",
+    "- يفتح ZIP وRAR و7z وTAR وISO وCAB وMSI",
+    "- يقسّم الملفات لبارتات ويدمجها",
+    "- يصنع ملفات EXE تفك نفسها وملفات تنصيب Setup"
+  ],
+  "features": [
+    "فتح أغلب الصيغ المضغوطة وملفات التنصيب",
+    "ضغط ZIP و7z وTAR بست درجات قوة",
+    "تقسيم لبارتات بأي حجم",
+    "كلمة سر AES-256 وإخفاء الأسماء",
+    "ملف EXE يفك نفسه وصانع Setup",
+    "تحويل الصيغ وفك مجموعة ملفات",
+    "قائمة الزر اليمين بالويندوز",
+    "حل مشكلة الأسماء العربية القديمة",
+    "7 ستايلات، عربي وإنكليزي"
+  ],
+  "categories": [
+    "أدوات"
+  ],
+  "keywords": [
+    "ضغط",
+    "فك الضغط",
+    "ZIP",
+    "RAR",
+    "7z",
+    "بارتات",
+    "تقسيم ملفات",
+    "WinRAR",
+    "WinZip"
+  ],
+  "language": "عربي / إنكليزي",
+  "requirements": "ويندوز 10 أو 11 (64-bit)",
+  "icon": "build/icon-1024.png",
+  "screenshots": [
+    "docs/store/01-home.jpg",
+    "docs/store/02-archive.jpg",
+    "docs/store/03-compress.jpg",
+    "docs/store/04-progress.jpg",
+    "docs/store/05-tools.jpg",
+    "docs/store/06-light.jpg"
+  ],
+  "changelog": [
+    "- أول إصدار"
+  ],
+  "assets": [
+    {
+      "match": "IBRA-ZIP-Setup-*.exe",
+      "platform": "windows",
+      "variant": "ملف التنصيب"
+    }
+  ]
+}
