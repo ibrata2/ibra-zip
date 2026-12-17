@@ -152,6 +152,23 @@ namespace IbraSetup {
     }
   }
 
+  // البرنامج المنصّب لازم ينقرا ويكون مطابق للأصل وقابل للتشغيل، وإلا التنصيب فاشل
+  static class Check {
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern bool GetBinaryType(string f, out uint t);
+    public static void Main(string file, long size, string sha) {
+      string why = "";
+      for (int i = 0; i < 30; i++) { // برامج الحماية تحجز الملف الجديد كم ثانية، فننتظر
+        if (i > 0) System.Threading.Thread.Sleep(1000);
+        try {
+          FileInfo fi = new FileInfo(file); if (!fi.Exists) { why = "missing"; continue; } if (fi.Length != size) { why = "size " + fi.Length + " != " + size; continue; }
+          string h; using (System.Security.Cryptography.SHA256 s = System.Security.Cryptography.SHA256.Create()) using (FileStream f = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)) h = BitConverter.ToString(s.ComputeHash(f)).Replace("-", "").ToLowerInvariant();
+          if (h != sha) { why = "content changed"; continue; } uint t; if (!GetBinaryType(file, out t)) { why = "not runnable, error " + Marshal.GetLastWin32Error(); continue; } return;
+        } catch (Exception e) { why = e.Message; }
+      }
+      throw new SetupException("blocked", file + ": " + why);
+    }
+  }
+
   class Installer {
     public readonly Package Pkg; public Action<int, string> Progress = delegate { }; public volatile bool Cancelled; public bool Desktop = true; Process _proc; public static string LogFile = Path.Combine(Path.GetTempPath(), "ibra-setup.log");
     public Installer(Package p) { Pkg = p; }
@@ -208,6 +225,7 @@ namespace IbraSetup {
           string lnk = Path.Combine(Environment.GetFolderPath(desk ? Environment.SpecialFolder.CommonDesktopDirectory : Environment.SpecialFolder.CommonPrograms), J.S(l, "rel")); if (File.Exists(lnk)) continue;
           EnsureDir(Path.GetDirectoryName(lnk), j); Native.Shortcut(lnk, p.Expand(J.S(l, "target")), p.Expand(J.S(l, "args")), p.Expand(J.S(l, "cwd")), p.Expand(J.S(l, "icon")), (int)J.N(l, "idx"), J.S(l, "desc")); j.Links.Add(lnk);
         }
+        if (J.S(a, "mainSha") != "") Check.Main(Path.Combine(p.Dir, J.S(a, "main")), J.N(a, "mainSize"), J.S(a, "mainSha"));
         WriteUninstaller(a, p, j); ok = true; Progress(from + span, j.Name); Log("ok " + j.Name);
       } catch (Exception e) { Log("failed " + e); throw; } finally {
         if (!ok) Remove(j, true);

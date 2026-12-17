@@ -15,8 +15,15 @@ jobs:
         with:
           node-version: 22
       - run: npm ci --no-audit --no-fund
-      - run: npm run stub
       - run: |
+          choco install nsis -y --no-progress
+          "NSIS_PATH=C:\Program Files (x86)\NSIS\makensis.exe" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
+      - run: npm run dist
+      - run: |
+          $v = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          Start-Process "dist/IBRA-ZIP-Setup-$v.exe" -ArgumentList '/S' -Wait
           curl.exe -sLo human.exe https://github.com/ibrata2/ibra-humanvsAI/releases/download/v2.0.0/IBRA-HUMAN-Setup-2.0.0.exe
-          curl.exe -sLo zip.exe https://github.com/ibrata2/ibra-zip/releases/download/v1.2.0/IBRA-ZIP-Setup-1.2.0.exe
-          node scripts/win-real.js "$PWD\human.exe" "$PWD\zip.exe"
+          curl.exe -sLo clean.exe https://github.com/ibrata2/ibra-clean-up/releases/download/v2.1.2/IBRA-CLEAN-UP-Setup-2.1.2.exe
+          curl.exe -sLo prog.exe https://github.com/ibrata2/ibra-program/releases/download/v1.0.4/IBRA-PROGRAM-Setup-1.0.4.exe
+          Get-ChildItem *.exe | Select-Object Name,Length
+      - run: node scripts/win-gui.js "$PWD\human.exe|/allusers" "$PWD\clean.exe" "$PWD\prog.exe"

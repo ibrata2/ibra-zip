@@ -102,16 +102,19 @@ foreach($r in @(@('HKLM','SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall'),
  foreach($n in $k.GetSubKeyNames()){ $s=$k.OpenSubKey($n); if(-not $s){continue}; $g={param($x) [string]$s.GetValue($x)}
   if((& $g 'DisplayName') -and (& $g 'SystemComponent') -ne '1' -and -not (& $g 'ParentKeyName')){ [void]$l.Add([ordered]@{key=$n;name=(& $g 'DisplayName');version=(& $g 'DisplayVersion');publisher=(& $g 'Publisher');location=(& $g 'InstallLocation');uninstall=(& $g 'UninstallString');icon=(& $g 'DisplayIcon')}) } } }
 ConvertTo-Json -InputObject @($l) -Compress`;
-const PS_SYS = String.raw`
+const PS_LINKS = String.raw`
 $sh=New-Object -ComObject WScript.Shell; $ln=New-Object System.Collections.ArrayList
 $roots=@(@('programs',[Environment]::GetFolderPath('CommonPrograms')),@('programs',[Environment]::GetFolderPath('Programs')),@('desktop',[Environment]::GetFolderPath('CommonDesktopDirectory')),@('desktop',[Environment]::GetFolderPath('Desktop')))
 foreach($r in $roots){ if(-not $r[1]){continue}; foreach($f in (Get-ChildItem -LiteralPath $r[1] -Recurse:($r[0] -eq 'programs') -Filter *.lnk)){ $tmp=[IO.Path]::Combine($env:TEMP,'ibra-'+[guid]::NewGuid().ToString('N')+'.lnk'); Copy-Item -LiteralPath $f.FullName $tmp; $s=$sh.CreateShortcut($tmp); [void]$ln.Add([ordered]@{place=$r[0];rel=$f.FullName.Substring($r[1].Length).TrimStart('\');target=[string]$s.TargetPath;args=[string]$s.Arguments;cwd=[string]$s.WorkingDirectory;icon=[string]$s.IconLocation;desc=[string]$s.Description}); Remove-Item -LiteralPath $tmp } }
+[ordered]@{links=@($ln)} | ConvertTo-Json -Depth 4 -Compress`;
+const PS_SVC = String.raw`
 $sv=@(Get-CimInstance Win32_Service | ForEach-Object { [ordered]@{name=$_.Name;display=$_.DisplayName;path=[string]$_.PathName;start=$_.StartMode;user=[string]$_.StartName} })
 $dr=@(Get-CimInstance Win32_SystemDriver | ForEach-Object { [ordered]@{name=$_.Name;path=[string]$_.PathName} })
-[ordered]@{links=@($ln);services=$sv;drivers=$dr} | ConvertTo-Json -Depth 4 -Compress`;
+[ordered]@{services=$sv;drivers=$dr} | ConvertTo-Json -Depth 4 -Compress`;
 
 const exeOf = (c) => { const s = String(c || '').trim(); if (s.startsWith('"')) return s.slice(1).split('"')[0]; const m = /^(.*?\.(exe|ico|dll))\b/i.exec(s); return m ? m[1] : ''; };
 const HELPER = /unins|setup|install|update|crash|report|helper|service|repair|register|console|cli\b/i;
+const main0 = (d) => { try { return fs.readdirSync(d).length > 0; } catch { return false; } };
 async function mainExe(dir, hints) {
   for (const h of hints) if (h && /\.exe$/i.test(h) && under(h, dir) && !/unins/i.test(W.basename(h)) && fs.existsSync(h)) return h;
   let best = null, size = 0; for (const n of await fsp.readdir(dir).catch(() => [])) if (/\.exe$/i.test(n) && !HELPER.test(n)) { const s = (await fsp.stat(path.join(dir, n)).catch(() => ({ size: 0 }))).size; if (s > size) { size = s; best = path.join(dir, n); } } return best;
@@ -170,13 +173,14 @@ async function analyze(a, { ctl, onProgress, all = [], batch = [a] } = {}) {
     if (!keys.length || !keys.some((k) => k.v.length)) continue; const id = 'r' + rn++; data[id] = tokenKeys(keys, tok); items.push({ id, kind: u.kind === 'run' ? 'run' : u.kind === 'app' && /^HKCU/i.test(u.key) ? 'ureg' : 'reg', label: shortHive(u.key) + (u.valueOnly ? '  →  ' + u.name : ''), count: keys.reduce((s, k) => s + k.v.length, 0), on: u.kind !== 'run', cls: u.kind === 'class' });
   }
   // خدمات واختصارات ودرايفرات
-  step(90, 'Services'); if (!sysCache) sysCache = (await ps(PS_SYS)) || { links: [], services: [], drivers: [] };
+  step(90, 'Services'); if (!sysCache) { const l = await ps(PS_LINKS), s = await ps(PS_SVC); sysCache = { links: arr(l && l.links), services: arr(s && s.services), drivers: arr(s && s.drivers) }; if (!l || !s) warnings.push({ code: 'scan' }); }
   for (const s of arr(sysCache.services)) { const bin = exeOf(s.path) || s.path; if (!under(bin, a.dir)) continue; const okUser = /^(localsystem|nt authority\\(localservice|networkservice|local service|network service))$/i.test(s.user || 'LocalSystem'); if (!okUser) { warnings.push({ code: 'svcUser', detail: s.display }); continue; } const id = 's' + items.length; data[id] = { name: s.name, display: s.display, path: tok(s.path), start: { Auto: 2, Manual: 3, Disabled: 4 }[s.start] || 3, user: /localsystem/i.test(s.user || 'LocalSystem') ? '' : s.user }; items.push({ id, kind: 'svc', label: s.display || s.name, on: true }); const pk = `HKLM\\SYSTEM\\CurrentControlSet\\Services\\${s.name}\\Parameters`; const par = (await scan('export', [pk], ctl))[pk]; if (par.length) data[id].params = tokenKeys(par, tok); }
   const drivers = arr(sysCache.drivers).filter((d) => under(d.path.replace(/^\\\?\?\\/, ''), a.dir)); if (drivers.length) warnings.push({ code: 'driver', detail: drivers.map((d) => d.name).join(', ') });
   const seen = new Set(); const hints = [a.exe];
   for (const l of arr(sysCache.links)) { if (!under(l.target, a.dir) || /unins/i.test(l.target)) continue; const k = l.place + '|' + l.rel.toLowerCase(); if (seen.has(k)) continue; seen.add(k); if (/\.exe$/i.test(l.target)) hints.push(l.target); const im = /^(.*?)(?:,(-?\d+))?$/.exec(l.icon || ''); const id = 'l' + items.length; data[id] = { place: l.place, rel: l.rel, target: tok(l.target), args: tok(l.args || ''), cwd: tok(l.cwd || ''), icon: tok(im[1] || ''), idx: Number(im[2]) || 0, desc: l.desc || '' }; items.push({ id, kind: 'link', place: l.place, label: l.rel.replace(/\.lnk$/i, ''), on: true }); }
+  if (!main0(a.dir)) throw new E.EngineError('notFound', a.dir);
   const main = await mainExe(a.dir, hints);
-  if (main) for (const place of ['programs', 'desktop']) if (!items.some((i) => i.kind === 'link' && i.place === place)) { const id = 'l' + items.length; data[id] = { place, rel: a.name.replace(/[\\/:*?"<>|]/g, ' ').trim() + '.lnk', target: tok(main), args: '', cwd: '<<IBRA:DIR>>', icon: '', idx: 0, desc: '' }; items.push({ id, kind: 'link', place, label: a.name, on: true }); }
+  if (main) for (const place of ['programs', 'desktop']) if (!items.some((i) => i.kind === 'link' && i.place === place)) { const id = 'l' + items.length; data[id] = { place, rel: (cleanName(a.name) || a.name).replace(/[\\/:*?"<>|]/g, ' ').trim() + '.lnk', target: tok(main), args: '', cwd: '<<IBRA:DIR>>', icon: '', idx: 0, desc: '' }; items.push({ id, kind: 'link', place, label: a.name, on: true }); }
   step(96, 'Visual C++'); const rt = await runtimeNeeds(a.dir); if (rt.needs.length) warnings.push({ code: 'vc', detail: rt.needs.join(', ') }); step(100);
   return { ...a, exe: main || a.exe, items, data, warnings, needs: rt.needs, x64: rt.x64 };
 }
@@ -202,14 +206,21 @@ async function build(out, plans, choice, { title, lang, level = 'normal', icon, 
   const link = async (to, at) => { await fsp.mkdir(path.dirname(at), { recursive: true }); await fsp.symlink(to, at, 'junction'); links.push(at); };
   try {
     for (const [i, a] of plans.entries()) { const d = path.join(stage, 'pkg', String(i)); await link(a.dir, path.join(d, 'f')); for (const x of man.apps[i].extra) await link(x.from, path.join(d, x.src)); }
-    for (const a of man.apps) for (const x of a.extra) delete x.from;
+    for (const [i, a] of man.apps.entries()) {
+      for (const x of a.extra) delete x.from;
+      // بصمة الملف الرئيسي: ملف التنصيب يقارن بيها بعد التنصيب
+      if (a.main) { const f = path.join(plans[i].dir, a.main); const h = crypto.createHash('sha256'); let n = 0; for await (const c of fs.createReadStream(f, { highWaterMark: 1 << 20 })) { h.update(c); n += c.length; } const pe = await peImports(f).catch(() => null); if (!n || !pe) throw new E.EngineError('badMain', f); a.mainSize = n; a.mainSha = h.digest('hex'); }
+    }
     if (!icon && plans.length === 1 && plans[0].exe) icon = tmpIco = await appIcon(plans[0].exe).catch(() => null);
     const exe = await E.sfxStub('setup.stub', icon || defaultIcon); const gz = zlib.deflateRawSync(Buffer.from(JSON.stringify(man), 'utf8'), { level: 9 }); // raw حتى 7-Zip ما يحسبه أرشيف gzip
     const len = Buffer.alloc(4); len.writeInt32LE(gz.length);
     const stub = Buffer.concat([exe, Buffer.from('IBRAPK01'), len, gz]); if (stub.length > 7.5 * 1048576 && !external) throw new E.EngineError('regHuge'); // حد بحث 7-Zip عن بداية الأرشيف
     await fsp.writeFile(stubFile, stub);
     const target = external ? dat : out; const args = ['a', '-t7z', '-bsp1', '-bse2', '-mx=' + (E.LEVELS[level] ?? 5), '-ssw', ...(external ? [] : ['-sfx' + stubFile]), ...E.COMMON, target, path.join(stage, 'pkg')];
-    const r = await E.run(args, { ctl, onProgress, okCodes: [0, 1] }); if (external) await fsp.writeFile(out, stub);
+    const r = await E.run(args, { ctl, onProgress: onProgress && ((p) => onProgress({ ...p, pct: Math.round(p.pct * 0.85) })), okCodes: [0, 1] }); if (external) await fsp.writeFile(out, stub);
+    // ما نسلّم ملف إلا بعد ما نتأكد: كل الملفات الرئيسية داخله، وفحص كامل سليم
+    const inside = await E.list(target, { ctl }); for (const [i, a] of man.apps.entries()) if (a.main) { const want = `pkg/${i}/f/${a.main.replace(/\\/g, '/')}`.toLowerCase(); const e = inside.entries.find((x) => x.path.toLowerCase() === want); if (!e || e.size !== a.mainSize) throw new E.EngineError('badMain', a.name + ': ' + a.main); }
+    await E.test(inside, { ctl, onProgress: onProgress && ((p) => onProgress({ pct: 85 + Math.round(p.pct * 0.15), file: p.file })) });
     const warn = r.code === 1 ? (r.stderr.match(/^.+ : .+$/gm) || ['?']).slice(0, 30) : []; ok = true;
     let size = (await fsp.stat(out)).size; if (external) size += (await fsp.stat(dat)).size; return { file: out, size, total, volumes: external ? 2 : 1, external: external ? path.basename(dat) : '', skipped: warn };
   } finally {
