@@ -6,6 +6,10 @@
 #include <shobjidl_core.h>
 #include <shlwapi.h>
 #include <shellapi.h>
+#include <shlobj.h>
+#include <shldisp.h>
+#include <exdisp.h>
+#include <servprov.h>
 #include <wrl/module.h>
 #include <wrl/implements.h>
 #include <string>
@@ -15,6 +19,7 @@
 #pragma comment(lib, "advapi32.lib")
 #pragma comment(lib, "ole32.lib")
 #pragma comment(lib, "user32.lib")
+#pragma comment(lib, "oleaut32.lib")
 #pragma comment(lib, "runtimeobject.lib")
 using namespace Microsoft::WRL;
 static HMODULE g_mod;
@@ -44,15 +49,20 @@ static std::wstring Base(IShellItemArray* a) { // نفس الاسم اللي ي�
 static std::wstring Quote(const std::wstring& p) { std::wstring s = p; if (!s.empty() && s.back() == L'\\') s += L'\\'; return L"\"" + s + L"\""; }
 static HRESULT Launch(const wchar_t* verb, IShellItemArray* a) {
   auto v = Paths(a); if (v.empty()) return S_OK; std::wstring args = verb; for (auto& p : v) args += L" " + Quote(p);
-  if (args.size() > 30000) { // عدد كبير من الملفات: نمررهم بملف قائمة
+  if (args.size() > 1800) { // عدد كبير من الملفات: نمررهم بملف قائمة
     wchar_t d[MAX_PATH], f[MAX_PATH]; if (!GetTempPathW(MAX_PATH, d) || !GetTempFileNameW(d, L"ibz", 0, f)) return E_FAIL;
     HANDLE h = CreateFileW(f, GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, 0, nullptr); if (h == INVALID_HANDLE_VALUE) return E_FAIL; DWORD w; for (auto& p : v) { std::wstring l = p + L"\n"; WriteFile(h, l.data(), (DWORD)(l.size() * 2), &w, nullptr); } CloseHandle(h); args = std::wstring(verb) + L" " + Quote(std::wstring(L"--list=") + f);
   }
-  // خارج هوية الحزمة، حتى البرنامج يشتغل مثل ما لو انفتح من اختصاره (نفس الإعدادات ونفس المجلدات)
-  std::wstring exe = ExePath(), cmd = Quote(exe) + L" " + args, cwd = exe.substr(0, exe.find_last_of(L'\\')); SIZE_T z = 0; InitializeProcThreadAttributeList(nullptr, 1, 0, &z); std::vector<BYTE> buf(z); STARTUPINFOEXW si = {}; si.StartupInfo.cb = sizeof(si); si.lpAttributeList = (LPPROC_THREAD_ATTRIBUTE_LIST)buf.data(); DWORD policy = PROCESS_CREATION_DESKTOP_APP_BREAKAWAY_OVERRIDE;
-  if (!InitializeProcThreadAttributeList(si.lpAttributeList, 1, 0, &z) || !UpdateProcThreadAttribute(si.lpAttributeList, 0, PROC_THREAD_ATTRIBUTE_DESKTOP_APP_POLICY, &policy, sizeof(policy), nullptr, nullptr)) return HRESULT_FROM_WIN32(GetLastError());
-  PROCESS_INFORMATION pi = {}; BOOL ok = CreateProcessW(exe.c_str(), &cmd[0], nullptr, nullptr, FALSE, EXTENDED_STARTUPINFO_PRESENT, nullptr, cwd.c_str(), &si.StartupInfo, &pi); HRESULT hr = ok ? S_OK : HRESULT_FROM_WIN32(GetLastError()); DeleteProcThreadAttributeList(si.lpAttributeList);
-  if (ok) { AllowSetForegroundWindow(pi.dwProcessId); CloseHandle(pi.hThread); CloseHandle(pi.hProcess); } return hr;
+  // التشغيل عن طريق المستكشف نفسه: إذا شغلناه من هنا ياخذ هوية الحزمة ومحرك الواجهة (Chromium) يطيح
+  std::wstring exe = ExePath(), cwd = exe.substr(0, exe.find_last_of(L'\\'));
+  ComPtr<IShellWindows> w; ComPtr<IDispatch> d; long hwnd = 0; VARIANT e = {}; VARIANT loc = {}; loc.vt = VT_I4; loc.lVal = CSIDL_DESKTOP;
+  ComPtr<IServiceProvider> sp; ComPtr<IShellBrowser> br; ComPtr<IShellView> vw; ComPtr<IDispatch> bg; ComPtr<IShellFolderViewDual> fv; ComPtr<IDispatch> ap; ComPtr<IShellDispatch2> sh; HRESULT hr;
+  if (SUCCEEDED(hr = CoCreateInstance(CLSID_ShellWindows, nullptr, CLSCTX_LOCAL_SERVER, IID_PPV_ARGS(&w))) && SUCCEEDED(hr = w->FindWindowSW(&loc, &e, SWC_DESKTOP, &hwnd, SWFO_NEEDDISPATCH, &d)) && d && SUCCEEDED(hr = d.As(&sp)) && SUCCEEDED(hr = sp->QueryService(SID_STopLevelBrowser, IID_PPV_ARGS(&br))) && SUCCEEDED(hr = br->QueryActiveShellView(&vw))
+    && SUCCEEDED(hr = vw->GetItemObject(SVGIO_BACKGROUND, IID_PPV_ARGS(&bg))) && SUCCEEDED(hr = bg.As(&fv)) && SUCCEEDED(hr = fv->get_Application(&ap)) && SUCCEEDED(hr = ap.As(&sh))) {
+    AllowSetForegroundWindow(ASFW_ANY); BSTR f = SysAllocString(exe.c_str()); VARIANT va, vd, vo = {}, vs = {}; va.vt = VT_BSTR; va.bstrVal = SysAllocString(args.c_str()); vd.vt = VT_BSTR; vd.bstrVal = SysAllocString(cwd.c_str()); vs.vt = VT_I4; vs.lVal = SW_SHOWNORMAL;
+    hr = sh->ShellExecuteW(f, va, vd, vo, vs); SysFreeString(f); VariantClear(&va); VariantClear(&vd); if (hr == S_OK) return S_OK;
+  }
+  return FAILED(hr) ? hr : E_FAIL;
 }
 
 struct Def { const wchar_t* verb; const wchar_t* ar; const wchar_t* en; int kind; }; // kind: 0 دائماً، 1 أرشيف فقط، 2 عنوان باسم الملف

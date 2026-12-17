@@ -5,7 +5,7 @@
   <Resources><Resource Language="en-us"/></Resources>
   <Dependencies><TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.22000.0" MaxVersionTested="10.0.26100.0"/></Dependencies>
   <Capabilities><rescap:Capability Name="runFullTrust"/><rescap:Capability Name="unvirtualizedResources"/></Capabilities>
-  <Applications><Application Id="Shell" Executable="IBRA ZIP.exe" uap10:TrustLevel="mediumIL" uap10:RuntimeBehavior="win32App">
+  <Applications><Application Id="Shell" Executable="resources\engine\7z.exe" uap10:TrustLevel="mediumIL" uap10:RuntimeBehavior="win32App">
     <uap:VisualElements AppListEntry="none" DisplayName="IBRA ZIP" Description="IBRA ZIP" BackgroundColor="transparent" Square150x150Logo="logo.png" Square44x44Logo="logo44.png"/>
     <Extensions>
       <desktop4:Extension Category="windows.fileExplorerContextMenus"><desktop4:FileExplorerContextMenus>
