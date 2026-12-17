@@ -33,8 +33,9 @@ const APP_DIR = path.dirname(process.execPath);
 const ACTIONS = ['--open', '--here', '--to', '--add', '--zip', '--7z', '--test'];
 // قائمة ملفات طويلة تجي من القائمة الرئيسية (ملف مؤقت UTF-16 نقراه ونمسحه)
 function readList(f) {
-  if (path.dirname(path.resolve(f)).toLowerCase() !== path.resolve(os.tmpdir()).toLowerCase() || !/^ibz.*\.tmp$/i.test(path.basename(f))) return [];
-  try { const l = fs.readFileSync(f, 'utf16le').split('\n').filter((p) => path.isAbsolute(p) && fs.existsSync(p)); fs.rmSync(f, { force: true }); return l; } catch { return []; }
+  try { // المسار ممكن يجي مختصر (RUNNER~1)، فنقارن المسار الحقيقي
+    const real = (p) => fs.realpathSync.native(p).toLowerCase(); if (!/^ibz[0-9a-f]+\.tmp$/i.test(path.basename(f)) || ![os.tmpdir(), process.env.LOCALAPPDATA].some((r) => r && real(f).startsWith(real(r) + path.sep))) return [];
+    const l = fs.readFileSync(f, 'utf16le').split('\n').filter((p) => path.isAbsolute(p) && fs.existsSync(p)); fs.rmSync(f, { force: true }); return l; } catch { return []; }
 }
 function parseArgs(argv) {
   const a = argv.slice(1).filter((x) => app.isPackaged || path.resolve(x) !== app.getAppPath()); let action = null; const paths = [];
