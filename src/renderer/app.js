@@ -8,7 +8,7 @@ function sidebar() {
   $('#side').innerHTML = ['home', 'files', 'tools', 'settings', 'about'].map((v) => `<button class="nav ${view === v ? 'on' : ''}" data-go="${v}" ${view === v ? 'aria-current="page"' : ''}>${icon(v)}<span>${t(v)}</span>${v === 'settings' && upd.info && upd.info.available ? '<i class="dot"></i>' : ''}</button>`).join('');
   $('#tag').textContent = t('tagline');
 }
-function go(v) { view = v; $$('.view').forEach((e) => e.classList.toggle('on', e.id === 'v-' + v)); sidebar(); ({ home, files: renderFiles, tools, settings, about })[v](); }
+function go(v) { view = v; $$('.view').forEach((e) => e.classList.toggle('on', e.id === 'v-' + v)); sidebar(); return ({ home, files: renderFiles, tools, settings, about })[v](); }
 
 // ───── الرئيسية ─────
 async function home() {
@@ -57,7 +57,7 @@ function buildIndex(info) {
   return dirs;
 }
 function setArc(info, cur = '') { const ix = buildIndex(info); if (!ix.has(cur)) cur = ''; Object.assign(B, { mode: 'arc', info, index: ix, cur, all: [...ix.get(cur).values()] }); B.sel.clear(); B.focus = -1; }
-async function enterArc(file, cp) { const i = await openArchive(file, cp !== undefined ? { codepage: cp } : {}); if (!i) return false; B.cp = cp || ''; B.q = ''; setArc(i); if (view !== 'files') go('files'); else syncList(); $('#fl').focus(); return true; }
+async function enterArc(file, cp) { const i = await openArchive(file, cp !== undefined ? { codepage: cp } : {}); if (!i) return false; B.cp = cp || ''; B.q = ''; setArc(i); if (view !== 'files') await go('files'); else syncList(); const fl = $('#fl'); if (fl) fl.focus(); return true; }
 async function reloadArc() { const i = await openArchive(B.info.file, { codepage: B.cp, silent: true }); if (i) { setArc(i, B.cur); syncList(); } }
 function syncList() {
   if (view !== 'files' || !$('#fl')) return; const arc = B.mode === 'arc';

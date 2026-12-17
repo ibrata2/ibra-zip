@@ -392,7 +392,7 @@ async function create(out, sources, o = {}) {
   const level = LEVELS[o.level] ?? 5;
   const vol = f.vol && o.volume > 0 ? ['-v' + Math.max(65536, Math.floor(o.volume)) + 'b'] : [];
   const mt = o.threads ? ['-mmt=' + o.threads] : [];
-  const ex = (o.exclude || []).filter(Boolean).map((x) => '-xr!' + x);
+  const ex = (o.exclude || []).map((x) => x.replace(/"/g, '')).filter(Boolean).map((x) => '-xr!' + x);
   if (path.resolve(sources[0]) === path.resolve(out)) throw new EngineError('selfAdd');
   if (o.replace) await cleanupOutputs(out);
   else if ((await exists(out)) || (await exists(out + '.001'))) throw new EngineError('outExists', out);
@@ -402,7 +402,7 @@ async function create(out, sources, o = {}) {
     if (f.rar) {
       const rar = findRar(); if (!rar) throw new EngineError('noRar');
       const p = o.password ? [(o.encryptNames ? '-hp' : '-p') + o.password] : [];
-      const rx = (o.exclude || []).filter(Boolean).map((x) => '-x*\\' + x);
+      const rx = (o.exclude || []).map((x) => x.replace(/"/g, '')).filter(Boolean).map((x) => '-x*\\' + x);
       await withList(sources, (l) => run(['a', '-ep1', '-r', '-scfl', '-y', '-idc', '-o+', '-m' + (RAR_LEVELS[o.level] ?? 3), ...(vol.length ? ['-v' + Math.floor(o.volume) + 'b'] : []), ...p, ...rx, out, l], { exe: rar, ctl, onProgress }));
     } else if (f.sfx) {
       const tmp = tmpFile('.7z');
