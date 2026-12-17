@@ -26,4 +26,4 @@ jobs:
           curl.exe -sLo clean.exe https://github.com/ibrata2/ibra-clean-up/releases/download/v2.1.2/IBRA-CLEAN-UP-Setup-2.1.2.exe
           curl.exe -sLo prog.exe https://github.com/ibrata2/ibra-program/releases/download/v1.0.4/IBRA-PROGRAM-Setup-1.0.4.exe
           Get-ChildItem *.exe | Select-Object Name,Length
-      - run: node scripts/win-gui.js "$PWD\human.exe|/allusers" "$PWD\clean.exe" "$PWD\prog.exe"
+      - run: node scripts/win-cases.js "$PWD\human.exe" "$PWD\clean.exe"
