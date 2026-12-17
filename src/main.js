@@ -48,13 +48,14 @@ function parseArgs(argv) {
 }
 
 const argv = process.argv;
+const CLI = parseArgs(argv); // مرة وحدة فقط: قائمة الملفات تنمسح بعد القراءة
 if (argv.includes('--register') || argv.includes('--unregister')) {
   app.whenReady().then(async () => {
     const s = settings(); let r;
     if (argv.includes('--register')) r = await Reg.register(EXE, FILE_ICO, s.lang, s.menu !== false && !(await Shell.state(APP_DIR))); else { await Shell.remove(); r = await Reg.unregister(s.prevAssoc || {}); }
     app.exit(r.ok ? 0 : 1);
   });
-} else if (!app.requestSingleInstanceLock({ args: parseArgs(argv) })) {
+} else if (!app.requestSingleInstanceLock({ args: CLI })) {
   app.exit(0);
 } else start();
 
@@ -146,7 +147,7 @@ function start() {
   ipcMain.handle('win:height', (e, h) => { const w = winOf(e); if (w !== win) { const [cw] = w.getContentSize(); w.setContentSize(cw, Math.max(250, Math.min(640, Math.ceil(h)))); } });
 
   app.on('second-instance', (_e, _argv, _cwd, data) => handle(data && data.args));
-  app.whenReady().then(() => { cleanOldTemp(); const a = parseArgs(argv); if (a) handle(a); else showMain(); });
+  app.whenReady().then(() => { cleanOldTemp(); const a = CLI; if (a) handle(a); else showMain(); });
   app.on('window-all-closed', () => { if (!pending.size) app.quit(); });
   app.on('will-quit', () => { for (const j of jobs.values()) E.cancel(j); for (const d of tempDirs) { try { fs.rmSync(d, { recursive: true, force: true }); } catch { } } });
 
