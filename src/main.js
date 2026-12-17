@@ -9,6 +9,7 @@ const fsp = require('fs/promises');
 const os = require('os');
 const E = require('./engine');
 const Reg = require('./integration');
+const Pack = require('./repack');
 
 const IS_WIN = process.platform === 'win32';
 const VERSION = require('../package.json').version;
@@ -234,6 +235,12 @@ function start() {
   });
   safe('arc:preview', async (_e, file, entry) => { const info = await getArc(file); return E.readEntry(info, entry, { password: pwOf(info), codepage: info.codepage }); });
 
+  // ───── حزم البرامج المنصّبة ─────
+  let programs = []; const plans = new Map(); const icons = new Map();
+  safe('pack:list', async () => { if (!IS_WIN) return programs; programs = await Pack.listPrograms(); return programs; });
+  safe('pack:exe', async (_e, exe) => { const p = await Pack.fromExe(exe, programs.filter((x) => x.ok)); if (!programs.some((x) => x.id === p.id)) programs.unshift(p); return p; });
+  ipcMain.handle('pack:icon', async (_e, id) => { const p = programs.find((x) => x.id === id); if (!p || !p.exe) return ''; if (!icons.has(id)) icons.set(id, await app.getFileIcon(p.exe, { size: 'normal' }).then((i) => i.toDataURL()).catch(() => '')); return icons.get(id); });
+
   // ───── المهام الطويلة ─────
   const num = (x) => (Number(x) > 0 ? Number(x) : 0);
   const RUN = {
@@ -263,6 +270,8 @@ function start() {
     join: ({ file, out, replace }, h) => E.joinFiles(file, out, { replace, ...h }),
     hash: ({ file }, h) => E.checksums(file, h),
     setup: ({ out, folder, opts }, h) => E.makeSetup(out, folder, { ...opts, icon: opts.icon || res('app.ico', 'icon.ico'), ...h }),
+    async analyze({ id }, h) { const a = programs.find((x) => x.id === id); if (!a) throw new E.EngineError('notFound'); const p = await Pack.analyze(a, { ...h, all: programs.filter((x) => x.ok) }); plans.set(id, p); const { data, ...v } = p; return v; },
+    async pack({ out, ids, choice, opts }, h) { const list = ids.map((i) => plans.get(i)).filter(Boolean); if (list.length !== ids.length) throw new E.EngineError('notFound'); return Pack.build(out, list, choice, { title: opts.title, lang: opts.lang, level: opts.level, icon: opts.icon, replace: opts.replace, defaultIcon: res('app.ico', 'icon.ico'), ...h }); },
     async scan({ file }, h) {
       if (!IS_WIN) throw new E.EngineError('noDefender');
       const base = path.join(process.env.ProgramData || 'C:\\ProgramData', 'Microsoft', 'Windows Defender', 'Platform'); let exe = path.join(process.env.ProgramFiles || 'C:\\Program Files', 'Windows Defender', 'MpCmdRun.exe');

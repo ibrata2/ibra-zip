@@ -571,6 +571,7 @@ async function convert(info, out, o = {}) {
 }
 
 module.exports = {
+  run, withList, sfxStub, COMMON,
   EngineError, bin, engineDir, findRar, newCtl, cancel, classify, parseSlt, list, extract, readEntry, test, create, add, remove, rename, makeSetup, splitFile, joinFiles, checksums, convert,
   conflicts, resolveDest, rootsOf, uniquePath, measure, freeSpace, firstVolume, volumesOf, baseName, looksArchive, isVolumeName, extOf, tmpFile, FORMATS, LEVELS, ARCHIVE_EXT,
 };

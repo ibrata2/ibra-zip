@@ -1,7 +1,7 @@
 {
   "name": "ibra-zip",
   "productName": "IBRA ZIP",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "IBRA ZIP - برنامج ضغط وفك وتجزئة الملفات المضغوطة لويندوز",
   "main": "src/main.js",
   "author": "Ibrahim Al-Khazraji (IBRAPROGRAM)",
@@ -9,10 +9,11 @@
   "private": true,
   "scripts": {
     "start": "electron .",
-    "test": "node --test test/engine.test.js",
-    "pack": "electron-builder --win dir --x64 --publish never",
+    "test": "node --test test/engine.test.js test/repack.test.js",
+    "pack": "npm run stub && electron-builder --win dir --x64 --publish never",
     "installer": "node scripts/make-installer.js",
-    "dist": "npm run pack && npm run installer"
+    "dist": "npm run pack && npm run installer",
+    "stub": "node scripts/build-stub.js"
   },
   "dependencies": {
     "resedit": "^3.1.1"

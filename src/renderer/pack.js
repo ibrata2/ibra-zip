@@ -1,0 +1,43 @@
+'use strict';
+// حزم البرامج المنصّبة بملف تنصيب واحد
+const PK = { list: null, sel: new Set(), plans: null, choice: {}, q: '', loading: false };
+async function packView() {
+  if (PK.plans) return packReview(); const el = $('#v-pack');
+  el.innerHTML = `<h1>${t('packT')}</h1><p class="dim">${t('packH')}</p><div class="row pkbar"><input type="search" id="pkq" class="grow" placeholder="${t('search')}" aria-label="${t('search')}" value="${esc(PK.q)}"><button class="btn" data-pk="exe">${icon('folder')}${t('packExe')}</button><button class="btn icon" data-pk="reload" title="${t('refresh')}" aria-label="${t('refresh')}">${icon('refresh')}</button></div><div id="pkl"></div><div class="pkfoot"><b id="pkn"></b><span class="grow"></span><button class="btn primary big" data-pk="next">${t('next')}</button></div>`;
+  $('#pkq').oninput = (e) => { PK.q = e.target.value; packRows(); }; packRows(); if (!PK.list && !PK.loading) packLoad();
+}
+async function packLoad() { PK.loading = true; PK.list = null; packRows(); const r = await api.packList(); PK.loading = false; PK.list = r.ok ? r.value : []; if (!r.ok) showError(r); PK.sel = new Set([...PK.sel].filter((id) => PK.list.some((p) => p.id === id))); packRows(); }
+function packRows() {
+  const box = $('#pkl'); if (!box) return; const q = PK.q.trim().toLowerCase(); const l = (PK.list || []).filter((p) => !q || (p.name + ' ' + p.publisher).toLowerCase().includes(q));
+  box.innerHTML = PK.loading ? `<p class="fempty">${t('packLoad')}</p>` : l.length ? l.map((p) => `<label class="pkrow ${p.ok ? '' : 'off'}"><input type="checkbox" data-id="${p.id}" ${PK.sel.has(p.id) ? 'checked' : ''} ${p.ok ? '' : 'disabled'}><span class="pki" data-ic="${p.id}">${icon('exe')}</span><span class="grow"><b><bdi>${esc(p.name)}</bdi></b> <span class="dim ltr">${esc(p.version)}</span><small class="clip">${p.ok ? `<span class="ltr">${esc(p.dir)}</span>` : t('packNo')}</small></span><span class="dim clip pkp"><bdi>${esc(p.publisher)}</bdi></span></label>`).join('') : `<p class="fempty">${t(PK.q ? 'noMatch' : 'packNone')}</p>`;
+  for (const c of $$('input[data-id]', box)) c.onchange = () => { c.checked ? PK.sel.add(c.dataset.id) : PK.sel.delete(c.dataset.id); packCount(); }; packCount();
+  const io = new IntersectionObserver((es) => { for (const e of es) if (e.isIntersecting) { io.unobserve(e.target); api.packIcon(e.target.dataset.ic).then((u) => { if (u) e.target.innerHTML = `<img src="${u}" alt="">`; }); } }, { root: $('#v-pack') }); $$('[data-ic]', box).forEach((e) => io.observe(e));
+}
+function packCount() { const n = $('#pkn'); if (n) n.textContent = PK.sel.size ? t('packSel', PK.sel.size) : ''; const b = $('[data-pk=next]'); if (b) b.disabled = !PK.sel.size; }
+async function packNext() {
+  const out = []; for (const id of PK.sel) { const a = PK.list.find((p) => p.id === id); const r = await job('analyze', { id }, { title: a.name }); if (!r.ok) { if (r.code === 'cancelled') return; await showError(r, a.name); continue; } out.push(r.value); } if (!out.length) return;
+  PK.plans = out; PK.choice = Object.fromEntries(out.map((p) => [p.id, new Set(p.items.filter((i) => i.on).map((i) => i.id))])); packReview();
+}
+const PKG = [['files', ['dir']], ['reg', ['reg']], ['svc', ['svc']], ['link', ['link']], ['data', ['data']], ['run', ['run']], ['user', ['user']]];
+async function packReview() {
+  const el = $('#v-pack'), ps = PK.plans; const one = ps.length === 1; const title = one ? ps[0].name : `IBRA Pack (${ps.length})`; const dir = (await api.places()).places.find((x) => x.id === 'desktop');
+  el.innerHTML = `<div class="row"><button class="btn" data-pk="back">${t('back')}</button><h1 class="grow" style="margin:0">${t('packT')}</h1></div>
+  ${ps.map((p) => `<section class="panel pkp1" data-plan="${p.id}"><h2><bdi>${esc(p.name)}</bdi> <span class="dim ltr">${esc(p.version)}</span></h2>${p.warnings.map((w) => `<p class="note">${t('w_' + w.code)}${w.detail ? ` <bdi class="mono">${esc(w.detail)}</bdi>` : ''}</p>`).join('')}
+    ${PKG.map(([g, kinds]) => { const it = p.items.filter((i) => kinds.includes(i.kind)); if (!it.length) return ''; const sz = it.reduce((s, i) => s + (i.size || 0), 0), vals = it.reduce((s, i) => s + (i.count || 0), 0); const lock = it.every((i) => i.lock); return `<details class="pkg"><summary><label class="check"><input type="checkbox" data-g="${g}" ${lock ? 'checked disabled' : ''}><b>${t('k_' + g)}</b></label><span class="dim">${sz ? ltr(fmt(sz)) : vals ? `${num(vals)} ${t('keysN')}` : num(it.length)}</span></summary>${g === 'user' ? `<p class="note">${t('k_userN')}</p>` : ''}<div class="pkitems">${it.map((i) => `<label class="check"><input type="checkbox" data-i="${i.id}" ${i.lock ? 'disabled' : ''} ${PK.choice[p.id].has(i.id) ? 'checked' : ''}><span class="mono">${esc(i.label)}</span>${i.size ? `<span class="dim ltr">${fmt(i.size)}</span>` : ''}</label>`).join('')}</div></details>`; }).join('')}</section>`).join('')}
+  <section class="panel"><div class="cols">${field(t('archName'), `<div class="inrow"><input type="text" id="pkname" value="${esc(title.replace(/[\\/:*?"<>|]/g, ' '))} Setup"><span class="suffix ltr">.exe</span></div>`)}${field(t('progTitle'), `<input type="text" id="pktitle" value="${esc(title)}">`)}</div><div class="cols">${field(t('saveIn'), pathRow('pkdir', dir ? dir.path : S.info.home))}${field(t('level'), `<select id="pklv">${lvlOptions('normal')}</select>`)}</div>${field(t('progIcon'), pathRow('pkico'))}<p class="dim">${t('packNote')}</p><p class="ferr" id="pkerr" role="alert"></p><div class="row"><span class="dim" id="pksum"></span><span class="grow"></span><button class="btn primary big" data-pk="make">${icon('pack')}${t('packMake')}</button></div></section>`;
+  pickInto(el, 'pkdir', { folder: true }); pickInto(el, 'pkico', { filters: [{ name: 'ICO', extensions: ['ico'] }] });
+  for (const s of $$('[data-plan]', el)) { const ch = PK.choice[s.dataset.plan]; const sync = () => { for (const g of $$('[data-g]', s)) { if (g.disabled) continue; const b = $$('[data-i]', g.closest('details')); const n = b.filter((x) => x.checked).length; g.checked = n === b.length; g.indeterminate = n > 0 && n < b.length; } packSum(); }; s.onchange = (e) => { const c = e.target; if (c.dataset.g) for (const x of $$('[data-i]', c.closest('details'))) if (!x.disabled) x.checked = c.checked; for (const x of $$('[data-i]', s)) if (!x.disabled) x.checked ? ch.add(x.dataset.i) : ch.delete(x.dataset.i); sync(); }; sync(); }
+}
+const packTotal = () => PK.plans.reduce((s, p) => s + p.items.filter((i) => PK.choice[p.id].has(i.id)).reduce((a, i) => a + (i.size || 0), 0), 0);
+function packSum() { const e = $('#pksum'); if (e) e.innerHTML = `${t('i_total')}: ${ltr(fmt(packTotal()))}`; }
+async function packMake() {
+  const err = (m) => { $('#pkerr').textContent = m; }; err(''); const name = $('#pkname').value.trim(), dir = $('#pkdir').value.trim(); if (!name || /[\\/:*?"<>|]/.test(name)) return err(t('badName')); if (!dir) return err(t('ENOENT'));
+  const out = await api.join(dir, name + '.exe'); const p = { out, ids: PK.plans.map((x) => x.id), choice: Object.fromEntries(Object.entries(PK.choice).map(([k, v]) => [k, [...v]])), opts: { title: $('#pktitle').value.trim() || name, lang: S.lang, level: $('#pklv').value, icon: $('#pkico').value.trim() } }; const o = { title: name + '.exe', total: packTotal() };
+  let r = await job('pack', p, o); if (!r.ok && r.code === 'outExists') { if (!(await ask(t('existsT'), t('existsB'), t('overwrite')))) return; p.opts.replace = true; r = await job('pack', p, o); } if (!r.ok) return showError(r, name);
+  const v = r.value; const extra = [v.external && `${t('packDat')}<br><span class="mono">${esc(base(v.file))} + ${esc(v.external)}</span>`, v.skipped.length && `<details><summary>${t('packSkip')} ${v.skipped.length}</summary><pre>${esc(v.skipped.join('\n'))}</pre></details>`].filter(Boolean).join('<br>'); await doneDialog(t('okPack'), { ...v, volumes: 1 }, v.total, extra); PK.plans = null; PK.sel.clear(); if (view === 'pack') packView();
+}
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-pk]'); if (!b || b.disabled) return; const a = b.dataset.pk;
+  if (a === 'next') return packNext(); if (a === 'make') return packMake(); if (a === 'reload') return packLoad(); if (a === 'back') { PK.plans = null; return packView(); }
+  if (a === 'exe') { const f = (await api.pick({ filters: [{ name: 'EXE', extensions: ['exe'] }] }))[0]; if (!f) return; const r = await api.packExe(f); if (!r.ok) return showError(r, base(f)); PK.list = PK.list || []; if (!PK.list.some((x) => x.id === r.value.id)) PK.list.unshift(r.value); PK.sel.add(r.value.id); PK.q = ''; packView(); }
+});
