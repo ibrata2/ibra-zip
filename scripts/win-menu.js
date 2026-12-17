@@ -5,7 +5,7 @@ const run = (c, a, o = {}) => spawnSync(c, a, { encoding: 'utf8', timeout: 18000
 (async () => {
   console.log('Windows', os.release(), 'supported', S.supported()); if (!S.supported()) return console.log('::warning::runner is not Windows 11 generation');
   run(path.resolve('dist', `IBRA-ZIP-Setup-${require('../package.json').version}.exe`), ['/S']); assert(fs.existsSync(path.join(APP, 'resources', 'shell-1', 'IbraZipShell.dll')));
-  const r = await S.install(APP); console.log(r); assert(r.ok, JSON.stringify(r)); step('package registered');
+  const r = await S.install(APP); console.log(r, run('powershell.exe', ['-NoProfile', '-Command', 'Get-AppxPackage -Name IBRAPROGRAM* | Format-List Name,Version,Status,SignatureKind,InstallLocation,EffectiveExternalPath,EffectivePath']).stdout); assert(r.ok, JSON.stringify(r)); step('package registered');
   const W = fs.mkdtempSync(path.join(os.tmpdir(), 'mn-')); const d = path.join(W, 'صور & ملفات'); fs.mkdirSync(d); const one = path.join(d, 'تقرير 1.txt'), two = path.join(d, 'b.txt'); fs.writeFileSync(one, '1'); fs.writeFileSync(two, '2');
   const probe = path.join(W, 'probe.exe'); assert.equal(run(path.join(process.env.WINDIR, 'Microsoft.NET', 'Framework64', 'v4.0.30319', 'csc.exe'), ['-nologo', '-platform:x64', '-out:' + probe, path.resolve('scripts/menu-probe.cs')], { stdio: 'inherit' }).status, 0);
   const p1 = run(probe, ['-', one]); console.log(p1.stdout, p1.stderr); assert(/ROOT IBRA ZIP/.test(p1.stdout)); assert(p1.stdout.includes('تقرير 1.zip')); assert(!p1.stdout.includes('فك هنا')); const exe = /ICON (.*),0/.exec(p1.stdout)[1]; assert(fs.existsSync(exe), exe); step('menu items for a file');
